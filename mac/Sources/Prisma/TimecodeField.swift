@@ -3,13 +3,15 @@
 import AppKit
 
 // El código de tiempo del reproductor. Se lee como un texto; con un solo clic se abre una cajita
-// hundida con borde de color (como en DaVinci o Premiere) con el código actual en gris de fondo.
+// hundida con borde de color (como en DaVinci o Premiere) con el código actual entero seleccionado.
 // Se escribe encima: +200 o -30 para moverse, o un código completo; Intro salta, Esc cancela.
+// Con el ratón se eligen cifras sueltas, y con doble clic una pareja (los «:» separan palabras).
 final class TimecodeField: NSTextField, NSTextFieldDelegate {
     var onCommit: ((String) -> Void)?
     var onCancel: (() -> Void)?
     var canEdit: (() -> Bool)?
     var isTyping: Bool { currentEditor() != nil }
+    private var codeBeforeEdit = ""
 
     override class var cellClass: AnyClass? { get { TimecodeCell.self } set {} }
 
@@ -24,7 +26,7 @@ final class TimecodeField: NSTextField, NSTextFieldDelegate {
         wantsLayer = true
         layer?.cornerRadius = 5
         delegate = self
-        toolTip = "Clic: escribir +200, -30 o un código para ir a él (⌘G) · ⌘⇧C copia el código"
+        toolTip = "Clic: escribir +200, -30 o un código para ir a él (⌘G) · doble clic: una pareja de cifras · ⇧⌘C copia el código"
     }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: NSCursor.iBeam) }
@@ -41,18 +43,19 @@ final class TimecodeField: NSTextField, NSTextFieldDelegate {
 
     override func becomeFirstResponder() -> Bool {
         guard canEdit?() ?? true else { return false }
-        // El código actual queda de fondo, en gris: lo que se escribe empieza en blanco.
-        placeholderAttributedString = NSAttributedString(string: stringValue, attributes: [.foregroundColor: Theme.muted, .font: font ?? Theme.mono(13)])
-        stringValue = ""
+        codeBeforeEdit = stringValue
         showBox(true)
-        return super.becomeFirstResponder()
+        let accepted = super.becomeFirstResponder()
+        // Todo seleccionado: lo que se escribe sustituye al código entero.
+        if accepted { DispatchQueue.main.async { [weak self] in self?.currentEditor()?.selectAll(nil) } }
+        return accepted
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
         showBox(false)
-        // Si se sale sin escribir (clic en otro sitio) y el vídeo está en pausa, nadie vuelve a
+        // Si se sale dejándolo vacío (clic en otro sitio) y el vídeo está en pausa, nadie vuelve a
         // pintar el código: se recupera el que había.
-        if stringValue.isEmpty { stringValue = placeholderAttributedString?.string ?? "" }
+        if stringValue.isEmpty { stringValue = codeBeforeEdit }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

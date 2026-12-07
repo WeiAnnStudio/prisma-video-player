@@ -20,7 +20,7 @@ Entran en el alcance los fallos de Prisma, como su código, los scripts de compi
 
 ## Medidas actuales
 
-- Prisma no se conecta a internet ni contiene telemetría.
+- Prisma no contiene telemetría. Su única conexión, en Windows, es la descarga del programa de transcripción (whisper.cpp 1.9.0, GitHub) y su modelo (`ggml-small.bin`, Hugging Face), una sola vez y solo si la persona la acepta. Cada archivo se comprueba con una huella SHA-256 fijada en `src/Transcriber.cs` antes de usarlo, y los programas se vuelven a comprobar antes de cada transcripción. El audio se transcribe en el equipo y no sale de él. En Mac, la transcripción usa el reconocimiento de voz de Apple solo en el dispositivo (`requiresOnDeviceRecognition`).
 - El motor no sigue referencias de otros archivos, como M3U, EDL, CUE, HLS, comprimidos o capítulos enlazados. Tampoco carga configuración, scripts ni servidor IPC.
 - La búsqueda de DLL de Windows excluye la carpeta actual. Si Prisma se ejecuta desde un disco local, tampoco carga DLL desde carpetas de red.
 - La importación XML no resuelve entidades externas y limita tamaño, número de notas y longitud.

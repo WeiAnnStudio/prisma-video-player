@@ -2,7 +2,6 @@
 using System;
 using System.Drawing;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Prisma
@@ -16,9 +15,7 @@ namespace Prisma
         private readonly TextBox timecodeBox = new TextBox();
         // La cajita del código de tiempo: un hueco más oscuro con borde de color, como en DaVinci o Premiere.
         private readonly SurfacePanel timecodeFrame = new SurfacePanel { Highlight = true };
-        private const int SetCueBanner = 0x1501;   // EM_SETCUEBANNER: texto gris de fondo en un cuadro vacío
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessage(IntPtr handle, int message, IntPtr wParam, string lParam);
-        private readonly ContextMenuStrip timecodeMenu = new ContextMenuStrip { Renderer = new DarkRenderer() };
+        private readonly ContextMenuStrip timecodeMenu = new ContextMenuStrip { Renderer = new DarkRenderer(), Font = Typography.Ui(9) };
         // zoomScale: screen pixels per video pixel (1 = 100 %, pixel for pixel). Pan: fraction
         // of the displayed video, as libmpv's video-pan-x / video-pan-y.
         private bool zoomFit = true, panning;
@@ -32,9 +29,10 @@ namespace Prisma
             transport.Controls.Add(zoomButton); transport.Controls.Add(timecodeFrame); timecodeFrame.Controls.Add(timecodeBox);
             tips.SetToolTip(zoomButton, "Tamaño de la imagen · Rueda del ratón sobre el vídeo, Ctrl + / Ctrl − · Ctrl+0 ajustar · Ctrl+1 al 100 %");
             zoomButton.Click += delegate { ShowZoomMenu(); };
-            timecodeFrame.Visible = false; timecodeBox.BorderStyle = BorderStyle.None; timecodeBox.Font = new Font("Consolas", 11);
+            timecodeFrame.Visible = false; timecodeBox.BorderStyle = BorderStyle.None; timecodeBox.Font = Typography.Mono(11);
             timecodeBox.BackColor = Theme.Background; timecodeBox.ForeColor = Theme.Ink; timecodeBox.MaxLength = 16; timecodeBox.AccessibleName = "Código de tiempo";
             timecodeBox.Leave += delegate { EndTimecodeEdit(); };
+            timecodeBox.MouseDoubleClick += delegate(object sender, MouseEventArgs e) { SelectTimecodePair(timecodeBox.GetCharIndexFromPosition(e.Location)); };
             time.Cursor = Cursors.IBeam; time.AccessibleName = "Código de tiempo. Clic para escribir +200, -30 u otro código y saltar";
             time.MouseUp += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) BeginTimecodeEdit(); };
             timecodeMenu.Items.Add(Item("Copiar código de tiempo    Ctrl+Mayús+C", CopyTimecode));
@@ -63,7 +61,7 @@ namespace Prisma
 
         private void ShowZoomMenu()
         {
-            ContextMenuStrip popup = new ContextMenuStrip { Renderer = new DarkRenderer(), BackColor = Theme.Panel };
+            ContextMenuStrip popup = new ContextMenuStrip { Renderer = new DarkRenderer(), Font = Typography.Ui(9), BackColor = Theme.Panel };
             AddZoomItems(popup.Items); popup.Closed += delegate { BeginInvoke(new Action(popup.Dispose)); };
             popup.Show(zoomButton, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
         }
@@ -135,6 +133,7 @@ namespace Prisma
 
         public bool PreFilterMessage(ref Message m)
         {
+            ReleaseTextFocus(ref m);
             if (m.Msg != WheelMessage || engine == null || video.Empty || !video.Visible || !ContainsFocus) return false;
             Point p = video.PointToClient(Cursor.Position);
             if (!video.ClientRectangle.Contains(p)) return false;
@@ -193,13 +192,13 @@ namespace Prisma
         private void BeginTimecodeEdit()
         {
             if (review == null || engine == null) { Notice("Abre un vídeo para usar su código de tiempo.", false); return; }
-            // El código actual queda de fondo, en gris: lo que se escribe (+200, -30...) empieza en blanco.
-            timecodeBox.Text = "";
-            SendMessage(timecodeBox.Handle, SetCueBanner, (IntPtr)1, review.Timecode(CurrentFrame()));
+            // El código actual, entero seleccionado: escribir +200 o -30 lo sustituye; con el ratón se
+            // eligen cifras sueltas, y con doble clic una pareja (horas, minutos, segundos o fotogramas).
+            timecodeBox.Text = review.Timecode(CurrentFrame());
             PlaceTimecodeBox(time.Top, time.Height);
             time.Visible = false; timecodeFrame.Visible = true; timecodeFrame.BringToFront();
-            timecodeBox.Focus();
-            Notice("Escribe +200, -30 o un código y pulsa Intro · Esc cancela · Ctrl+Mayús+C copia el código", false);
+            timecodeBox.Focus(); timecodeBox.SelectAll();
+            Notice("Escribe +200, -30 o un código y pulsa Intro · doble clic: una pareja de cifras · Esc cancela", false);
         }
 
         // Coloca la cajita sobre el código de tiempo, con el texto centrado y aire a los lados.
@@ -208,6 +207,17 @@ namespace Prisma
             int boxHeight = timecodeBox.Height + S(10);
             timecodeFrame.SetBounds(time.Left - S(6), top + (height - boxHeight) / 2, S(134), boxHeight);
             timecodeBox.SetBounds(S(9), (boxHeight - timecodeBox.Height) / 2, timecodeFrame.Width - S(18), timecodeBox.Height);
+        }
+
+        // Doble clic: la pareja de cifras bajo el cursor (las de los «:» a cada lado).
+        private void SelectTimecodePair(int at)
+        {
+            string text = timecodeBox.Text;
+            at = Math.Max(0, Math.Min(text.Length, at));
+            int start = at, end = at;
+            while (start > 0 && char.IsDigit(text[start - 1])) start--;
+            while (end < text.Length && char.IsDigit(text[end])) end++;
+            if (end > start) timecodeBox.Select(start, end - start);
         }
 
         private void EndTimecodeEdit()

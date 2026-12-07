@@ -52,6 +52,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return item
     }
 
+    // Opción que se activa y desactiva: el menú muestra la marca según su estado actual.
+    private func toggle(_ title: String, _ isOn: @escaping () -> Bool, _ action: @escaping () -> Void) -> NSMenuItem {
+        let item = BlockMenuItem(title: title, keyEquivalent: "", action: action)
+        item.checked = isOn
+        return item
+    }
+
     private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
         let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         let menu = NSMenu(title: title)
@@ -121,6 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Volver al principio    Inicio") { c.pauseShuttle(); c.seek(frame: 0) },
             item("Detener    S") { c.stop() },
             .separator(),
+            item("Marcar entrada (In)    I") { c.setLoopPoint(isIn: true) },
+            item("Marcar salida (Out)    O") { c.setLoopPoint(isIn: false) },
+            item("Ir a la entrada    ⇧I") { c.goToLoopPoint(isIn: true) },
+            item("Ir a la salida    ⇧O") { c.goToLoopPoint(isIn: false) },
+            item("Quitar In y Out    ⌥X") { c.clearLoop() },
+            toggle("Oír el audio al avanzar fotograma a fotograma", { c.scrubAudioOn }) { c.toggleScrubAudio() },
+            .separator(),
             item("Subir volumen    ↑") { c.changeVolume(0.05) },
             item("Bajar volumen    ↓") { c.changeVolume(-0.05) },
             item("Silenciar", "m", [.command, .shift]) { c.toggleMute() },
@@ -146,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]))
 
         main.addItem(submenu("Visualización", [
-            item("Resumen sobre el vídeo    I") { c.toggleSummary() },
+            item("Resumen sobre el vídeo", "i", [.command, .shift]) { c.toggleSummary() },
             item("Información del vídeo", "i") { c.showInfo() },
             item("Pantalla completa", "f", [.command, .control]) { c.toggleFullscreen() },
             .separator(),
@@ -154,6 +168,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Alejar la imagen", "-") { c.zoomStep(-1) },
             item("Ajustar la imagen a la ventana", "0") { c.fitVideo() },
             item("Imagen al 100 % (píxel a píxel)", "1") { c.zoom(to: 1) },
+            .separator(),
+            toggle("Forma de onda    W", { c.showWave }) { c.toggleWave() },
+            toggle("Picómetro    P", { c.showMeter }) { c.toggleMeter() },
+            toggle("Guías de seguridad y centro    G", { c.stage.guidesShown }) { c.toggleGuides() },
+            .separator(),
+            toggle("Transcripción    T", { c.transcriptShown }) { c.toggleTranscript() },
+            item("Buscar en la transcripción", "f") { c.searchTranscript() },
         ]))
 
         let window = submenu("Ventana", [
@@ -171,8 +192,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 // Menu item that runs a closure, so menus don't need one @objc method per command.
-final class BlockMenuItem: NSMenuItem {
+final class BlockMenuItem: NSMenuItem, NSMenuItemValidation {
     private let block: () -> Void
+    /// Para opciones que se activan y desactivan: si devuelve true, el menú muestra la marca.
+    var checked: (() -> Bool)?
     init(title: String, keyEquivalent: String, action: @escaping () -> Void) {
         block = action
         super.init(title: title, action: #selector(run), keyEquivalent: keyEquivalent)
@@ -180,5 +203,10 @@ final class BlockMenuItem: NSMenuItem {
     }
     required init(coder: NSCoder) { fatalError() }
     @objc private func run() { block() }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if let checked { state = checked() ? .on : .off }
+        return true
+    }
 }
 #endif

@@ -1,4 +1,4 @@
-PRISMA 0.6 — REPRODUCTOR Y REVISOR DE VÍDEO
+PRISMA 0.7 — REPRODUCTOR Y REVISOR DE VÍDEO
 
 Abre Prisma.exe. Mantén libmpv-2.dll en la misma carpeta.
 Windows 10/11 de 64 bits, con .NET Framework 4.8.
@@ -17,17 +17,23 @@ La información de 10/12 bits corresponde al vídeo, no certifica la señal de l
 La salida física depende de la configuración de Windows, GPU, cable y monitor.
 
 CONTROLES DE REVISIÓN
-← / →           Fotograma anterior / siguiente; se queda en pausa.
+← / →           Fotograma anterior / siguiente; se queda en pausa y se oye el audio de ese fotograma.
 J / K / L       Retroceder / pausar / avanzar.
 J o L repetidos  1×, 2×, 4×, 8×, 16×. La tecla contraria reduce la velocidad y luego cambia el sentido.
 Mayús+J / L     Retroceder / avanzar a 0,5×.
 Mayús+← / →     Saltar 5 segundos.
 Espacio         Reproducir / pausar.
-I               Mostrar / ocultar resumen sobre el vídeo.
+I / O           Marcar entrada / salida: con las dos, ese tramo se repite en bucle.
+Mayús+I / O     Ir a la entrada / salida.   Alt+X  Quitar In y Out.
+W / P           Mostrar / ocultar la forma de onda / el picómetro.
+G               Guías de seguridad y centro sobre la imagen.
+T               Transcripción. Ctrl+F busca en ella.
+Ctrl+Mayús+I    Mostrar / ocultar resumen sobre el vídeo.
 Ctrl+I          Ventana completa de información.
 M               Crear nota en el fotograma actual.
 Ctrl+M          Mostrar / ocultar el panel de notas.
 Ctrl+Intro      Guardar la nota mientras se escribe. Esc cancela su edición.
+Alt+↑ / Alt+↓   Con una nota abierta: guardarla y abrir la anterior / siguiente.
 Ctrl+O          Abrir vídeos. Ctrl+Mayús+O añade archivos a la lista.
 Ctrl+L          Lista de reproducción.
 ↑ / ↓           Subir / bajar volumen. Ctrl+Mayús+M silencia.
@@ -41,14 +47,45 @@ Con la imagen ampliada, arrástrala para moverla. Clic con la rueda: alterna ent
 El botón de tamaño (junto a la velocidad) muestra el valor actual y ofrece 50 %, 100 %, 200 % y 400 %.
 
 CÓDIGO DE TIEMPO
-Un clic en el código de tiempo del reproductor abre una cajita con el código actual en gris:
-escribe +200, -30 u otro código y pulsa Intro para ir (Esc cancela). Ctrl+G hace lo mismo
-y Ctrl+Mayús+C copia el código.
+Un clic en el código de tiempo del reproductor abre una cajita con el código actual seleccionado:
+escribe +200, -30 u otro código y pulsa Intro para ir (Esc cancela). Con el ratón puedes elegir
+cifras sueltas o grupos, y con doble clic una pareja (horas, minutos, segundos o fotogramas).
+Ctrl+G hace lo mismo y Ctrl+Mayús+C copia el código.
 Se aceptan, como en Premiere o DaVinci: 00:00:03:10, 3:10 (segundos:fotogramas), 310 (cifras desde
 la derecha) y +10 / -1:00 (avanzar o retroceder desde la posición actual).
 Al escribir una nota, «+ TC actual» o Ctrl+T inserta en el comentario el código de tiempo
 donde está el reproductor: mueve la reproducción y pulsa Ctrl+T para indicar, por ejemplo,
 «mover la entrada de este plano a 00:00:03:10».
+
+AUDIO: FORMA DE ONDA Y PICÓMETRO
+Bajo el vídeo, la forma de onda (canal izquierdo arriba, derecho abajo) con las notas, el tramo
+In/Out y el cabezal. Clic o arrastrar sobre ella mueve el cabezal.
+A su derecha, el picómetro: nivel de pico de cada canal en dBFS (verde, amarillo desde -18, rojo
+desde -6), con la marca del último pico. Mide el audio del archivo, no el volumen de tus altavoces.
+Al abrir un vídeo, Prisma analiza su audio en segundo plano; tarda unos segundos.
+Ver > Forma de onda (W) y Ver > Picómetro (P) los muestran u ocultan por separado.
+Ver > «Oír el audio al avanzar fotograma a fotograma» activa o quita el sonido con ← / →.
+
+BUCLE IN / OUT
+I marca la entrada y O la salida en el fotograma actual. Con las dos, al reproducir ese tramo
+se repite sin parar. Se ve sombreado en la barra y en la forma de onda. Alt+X lo quita.
+Mover el cabezal (barra, código de tiempo, Mayús+flechas) ya no pausa: si se estaba reproduciendo, sigue.
+
+GUÍAS DE SEGURIDAD
+G muestra sobre la imagen la zona de acción (93 %, blanco), la de títulos (90 %, amarillo) y una
+cruz en el centro. Siguen el zoom y el desplazamiento de la imagen.
+
+TRANSCRIPCIÓN
+Pulsa T (o el botón Texto) y «Transcribir vídeo». Se hace en este equipo con whisper.cpp y el
+modelo Whisper «small»; el vídeo y su audio no salen del ordenador.
+La primera vez, y solo si aceptas, Prisma descarga el programa (GitHub) y el modelo (Hugging Face),
+unos 490 MB, y comprueba su huella SHA-256 antes de usarlos. Quedan en datos\transcripcion.
+Tarda según la duración del vídeo y el equipo: de unos minutos a bastantes más en vídeos largos.
+Si Windows avisa de que falta «Microsoft Visual C++ Redistributable», instálalo de la web de
+Microsoft (aka.ms/vs/17/release/vc_redist.x64.exe). DaVinci Resolve ya lo instala.
+Después, escribe en el buscador (sin importar mayúsculas ni tildes): Intro salta a la siguiente
+frase encontrada. Un clic en una frase lleva el vídeo ahí. Mientras se reproduce, la frase que
+suena queda marcada. La transcripción se guarda en datos/marcadores junto a las notas.
 
 El retroceso continuo usa búsquedas exactas sin audio, para no almacenar grupos completos de fotogramas 4K en memoria.
 Puede verse a saltos, especialmente con H.264/H.265 exigentes. No equivale a una caché de edición de un NLE.
@@ -60,6 +97,12 @@ El editor ocupa todo el panel; en ventanas pequeñas puedes desplazarte para ver
 Las notas se guardan automáticamente en datos/marcadores, separadas por ruta del vídeo.
 Se muestran como pequeñas marcas amarillas sobre la barra de reproducción.
 Doble clic en una nota salta a su fotograma. Usa Editar o el menú con botón derecho para cambiarla o eliminarla.
+En el editor puedes escribir otro código de tiempo para la nota (00:00:03:10, +10, -1:00) o pulsar
+«Al cabezal» para llevarla al fotograma del reproductor; se guarda al guardar la nota.
+Las flechas ‹ › del editor (o Alt+↑ / Alt+↓) guardan la nota y abren la anterior o la siguiente.
+Las notas con el título propuesto («Nota 3») se renumeran solas según su orden en el vídeo.
+Mientras escribes, las letras son texto; haz clic fuera del cuadro para volver a usar los atajos
+del reproductor sin cerrar la nota.
 Conserva la carpeta datos al mover la aplicación. Si cambias la ruta del vídeo, importa una copia de sus notas.
 
 EXPORTAR A DAVINCI RESOLVE O PREMIERE
@@ -111,7 +154,8 @@ Algunas exportaciones XML de los editores omiten marcadores. En la prueba, Resol
 Por tanto, conserva el JSON de Prisma para un intercambio completo de ida y vuelta; no se promete recuperar notas ausentes de un XML.
 
 PRIVACIDAD Y SEGURIDAD
-Prisma no se conecta a internet ni envía datos de uso.
+Prisma no envía datos de uso. Solo se conecta a internet para descargar, una vez y si lo aceptas,
+el programa de transcripción y su modelo de voz; transcribir no envía nada.
 Solo abre los archivos que eliges o arrastras. No sigue listas M3U, montajes EDL, manifiestos HLS
 ni direcciones web incluidas dentro de otros archivos, aunque alguien te envíe uno preparado.
 La carpeta datos guarda preferencias, archivos recientes y notas, con las rutas de tus vídeos.
@@ -124,5 +168,6 @@ En el CSV, las notas que empiezan por =, +, - o @ llevan un apóstrofo para que 
 Guarda Prisma en una carpeta propia (por ejemplo, Documentos\Prisma), no en Descargas.
 
 LICENCIAS Y CÓDIGO
-Código abierto GPL-3.0-o-posterior. Licencias y procedencia del motor en licencias/.
+Código abierto GPL-3.0-o-posterior. Licencias y procedencia del motor en licencias/
+(también las de whisper.cpp y del modelo Whisper, ambas MIT).
 El código del proyecto, build.ps1 y las pruebas están en https://github.com/WeiAnnStudio/prisma-video-player

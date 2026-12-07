@@ -15,8 +15,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     lazy var stage = VideoStage(video: avEngine.view)
     let notesPanel = NotesPanel(frame: .zero)
     let summary = OverlayLabel(frame: .zero)
-    private let bar = FlippedView()
-    private let seekBar = SeekBar()
+    let bar = FlippedView()
+    let seekBar = SeekBar()
     private let timeLabel = Theme.label("", size: 13)
     private let timecodeField = TimecodeField(code: "--:--:--:--")
     private lazy var zoomButton: FlatButton = FlatButton("Ajustar", symbol: "plus.magnifyingglass", style: .outlined, tip: "Tamaño de la imagen · Rueda o pellizco sobre el vídeo, ⌘+ / ⌘− · ⌘0 ajustar · ⌘1 al 100 %") { [weak self] in self?.showZoomMenu() }
@@ -26,7 +26,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     private lazy var backButton: FlatButton = FlatButton("", symbol: "backward.frame.fill", tip: "Fotograma anterior (←)") { [weak self] in self?.step(-1) }
     private lazy var playButton: FlatButton = FlatButton("", symbol: "play.fill", tip: "Reproducir / pausar (Espacio)") { [weak self] in self?.togglePlay() }
     private lazy var forwardButton: FlatButton = FlatButton("", symbol: "forward.frame.fill", tip: "Fotograma siguiente (→)") { [weak self] in self?.step(1) }
-    private lazy var notesButton: FlatButton = FlatButton("Notas  N", symbol: "text.bubble", style: .outlined, tip: "Mostrar notas de revisión (N)") { [weak self] in self?.toggleNotes() }
+    lazy var notesButton: FlatButton = FlatButton("Notas  N", symbol: "text.bubble", style: .outlined, tip: "Mostrar notas de revisión (N)") { [weak self] in self?.toggleNotes() }
     private lazy var infoButton: FlatButton = FlatButton("", symbol: "info.circle", tip: "Información del vídeo (⌘I)") { [weak self] in self?.showInfo() }
     private let speaker = NSImageView()
 
@@ -43,8 +43,22 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     private var loadToken = 0
     private var noticeClear: DispatchWorkItem?
 
+    // Audio, bucle In/Out, guías y transcripción: su lógica está en PlayerWindowController+Audio,
+    // +Loop y +Transcript; aquí solo lo que tienen que guardar.
+    let audioStrip = AudioStripView()
+    let scrubber = AudioScrubber()
+    var analysisTask: Task<Void, Never>?
+    var analyzedURL: URL?
+    let transcriptPanel = TranscriptPanel(frame: .zero)
+    var transcriptShown = false
+    var transcribeTask: Task<Void, Never>?
+    var transcript: Transcript?
+    var loopIn: Double?
+    var loopOut: Double?
+    lazy var transcriptButton: FlatButton = FlatButton("Texto  T", symbol: "text.quote", style: .outlined, tip: "Transcripción: buscar y saltar por lo que se dice (T)") { [weak self] in self?.toggleTranscript() }
+
     init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 760),
+        let window = PlayerWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 760),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Prisma"
         window.appearance = NSAppearance(named: .darkAqua)
@@ -92,8 +106,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         bar.fill = Theme.panel
         seekBar.onSeek = { [weak self] fraction, final in self?.seek(fraction: fraction, exact: final) }
         summary.isHidden = true
-        for v in [seekBar, openButton, backButton, playButton, forwardButton, timecodeField, timeLabel, noticeLabel, speaker, volume, zoomButton, notesButton, infoButton] as [NSView] { bar.addSubview(v) }
-        for v in [stage, summary, bar, notesPanel] as [NSView] { root.addSubview(v) }
+        for v in [seekBar, openButton, backButton, playButton, forwardButton, timecodeField, timeLabel, noticeLabel, speaker, volume, zoomButton, notesButton, transcriptButton, infoButton] as [NSView] { bar.addSubview(v) }
+        for v in [stage, summary, audioStrip, bar, notesPanel, transcriptPanel] as [NSView] { root.addSubview(v) }
         root.onLayout = { [weak self] in self?.layoutPlayer() }
         root.onKey = { [weak self] event in self?.handleKey(event) ?? false }
         root.onDrop = { [weak self] urls in self?.open(urls, append: false) }
@@ -107,6 +121,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         notesPanel.onExport = { [weak self] view in self?.showExportMenu(from: view) }
         notesPanel.onCloud = { [weak self] in self?.editCloudFolder() }
         notesPanel.onResolve = { [weak self] in self?.sendToResolve() }
+        notesPanel.currentFrame = { [weak self] in self?.currentFrame ?? 0 }
+        notesPanel.onPreview = { [weak self] frame in self?.pauseShuttle(); self?.seek(frame: frame) }
+        setUpAudio()
+        setUpTranscript()
+        stage.guidesShown = UserDefaults.standard.bool(forKey: "mostrarGuias")
 
         // The notes panel and the summary stay as the user left them.
         notesShown = UserDefaults.standard.bool(forKey: "mostrarNotas")
@@ -118,14 +137,19 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
 
     func layoutPlayer() {
         let b = root.bounds
-        let panel: CGFloat = notesShown ? min(400, max(320, b.width * 0.3)) : 0
+        let panel: CGFloat = notesShown || transcriptShown ? min(400, max(320, b.width * 0.3)) : 0
         let left = b.width - panel
         let compact = left < 920
         let barHeight: CGFloat = compact ? 120 : 92
-        stage.frame = NSRect(x: 0, y: 0, width: left, height: b.height - barHeight)
+        let stripHeight: CGFloat = audioStripShown ? 70 : 0
+        stage.frame = NSRect(x: 0, y: 0, width: left, height: b.height - barHeight - stripHeight)
+        audioStrip.frame = NSRect(x: 0, y: b.height - barHeight - stripHeight, width: left, height: stripHeight)
+        audioStrip.isHidden = stripHeight == 0
         bar.frame = NSRect(x: 0, y: b.height - barHeight, width: left, height: barHeight)
         notesPanel.frame = NSRect(x: left, y: 0, width: panel, height: b.height)
         notesPanel.isHidden = !notesShown
+        transcriptPanel.frame = notesPanel.frame
+        transcriptPanel.isHidden = !transcriptShown
         let w = bar.bounds.width
         let noticeWidth = noticeLabel.stringValue.isEmpty ? 0 : min(360, floor(w * 0.45))
         noticeLabel.frame = NSRect(x: w - 18 - noticeWidth, y: 14, width: noticeWidth, height: 17)
@@ -139,7 +163,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         forwardButton.frame = NSRect(x: x, y: y, width: 36, height: 32); x += 50
         var right = w - 16
         infoButton.frame = NSRect(x: right - 36, y: y, width: 36, height: 32); right -= 44
-        notesButton.frame = NSRect(x: right - 104, y: y, width: 104, height: 32); right -= 116
+        notesButton.frame = NSRect(x: right - 104, y: y, width: 104, height: 32); right -= 112
+        transcriptButton.frame = NSRect(x: right - 96, y: y, width: 96, height: 32); right -= 108
         zoomButton.frame = NSRect(x: right - 96, y: y, width: 96, height: 32); right -= 108
         let timeRow = compact ? y + 36 : y
         if compact { right = w - 16; x = 16 }
@@ -218,6 +243,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         endTimecodeEdit()
         stage.reset()
         notesPanel.refresh(nil)
+        resetLoop()
+        transcript = nil
+        if transcribeTask == nil { transcriptPanel.setTranscript(nil, available: false) }
         seekBar.enabled = false; seekBar.markers = []
         Task { @MainActor in
             do {
@@ -238,6 +266,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
                 self.info = media
                 self.stage.naturalSize = CGSize(width: media.width, height: media.height)
                 self.setUpReview(url, media)
+                self.mediaLoaded(url)
                 if autoplay { self.engine.rate = 1 }
                 self.updateSummary()
             } catch {
@@ -329,7 +358,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         engine.seek(to: time, exact: true, completion: nil)
     }
 
-    private func seek(fraction: Double, exact: Bool) {
+    func seek(fraction: Double, exact: Bool) {
         guard engine.hasMedia else { return }
         let duration = engine.duration
         guard duration.isFinite, duration > 0 else { return }
@@ -366,6 +395,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         guard engine.hasMedia else { return }
         pauseShuttle()
         engine.step(direction)
+        scrubAudio(direction)
     }
 
     func pauseShuttle() {
@@ -455,6 +485,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
             timecodeField.stringValue = "--:--:--:--"
         }
         timeLabel.stringValue = !engine.hasMedia ? "" : clock(now) + " / " + clock(duration)
+        if duration.isFinite && duration > 0 { audioStrip.duration = duration }
+        followTranscript(now)
         if duration.isFinite && duration > 0 && !seekBar.dragging { seekBar.progress = now / duration }
         if summaryShown { updateSummary() }
         updatePlayButton()
@@ -469,6 +501,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
             let key = event.charactersIgnoringModifiers ?? ""
             if key == "=" || key == "+" { zoomStep(1); return true }
         }
+        if mods == [.option] && event.keyCode == 7 { clearLoop(); return true }   // ⌥X
         if mods.contains(.command) || mods.contains(.control) || mods.contains(.option) { return false }
         let shift = mods.contains(.shift)
         switch event.keyCode {
@@ -488,7 +521,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         case "j": startShuttle(-1, slow: shift); return true
         case "k": pauseShuttle(); notice("Pausa"); return true
         case "l": startShuttle(1, slow: shift); return true
-        case "i": toggleSummary(); return true
+        case "i": shift ? goToLoopPoint(isIn: true) : setLoopPoint(isIn: true); return true
+        case "o": shift ? goToLoopPoint(isIn: false) : setLoopPoint(isIn: false); return true
+        case "w": toggleWave(); return true
+        case "p": toggleMeter(); return true
+        case "g": toggleGuides(); return true
+        case "t": toggleTranscript(); return true
         case "m": addMarker(); return true
         case "n": toggleNotes(); return true
         case "s": stop(); return true
@@ -582,6 +620,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     func toggleNotes() {
         notesShown.toggle()
         UserDefaults.standard.set(notesShown, forKey: "mostrarNotas")
+        if notesShown { transcriptShown = false; transcriptButton.active = false }
         notesButton.active = notesShown
         layoutPlayer()
         if !notesShown { notesPanel.commitEdit(); window?.makeFirstResponder(root) }
@@ -592,7 +631,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         pauseShuttle()
         if !notesShown { toggleNotes() }
         let frame = currentFrame
-        notesPanel.beginEdit(ReviewMarker(frame: frame, name: "Nota \(review.markers.count + 1)"), isNew: true)
+        notesPanel.beginEdit(ReviewMarker(frame: frame, name: review.defaultName(at: frame)), isNew: true)
     }
 
     func saveReview() {
@@ -613,8 +652,9 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     }
 
     func updateMarkerTicks() {
-        guard let review, review.durationFrames > 0 else { seekBar.markers = []; return }
+        guard let review, review.durationFrames > 0 else { seekBar.markers = []; audioStrip.markers = []; return }
         seekBar.markers = review.markers.map { Double($0.frame) / Double(review.durationFrames) }
+        audioStrip.markers = seekBar.markers
     }
 
     // MARK: Summary and notices
@@ -690,6 +730,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
 
     func windowWillClose(_ notification: Notification) {
         notesPanel.commitEdit()
+        analysisTask?.cancel(); transcribeTask?.cancel()
         engine.pause()
     }
 

@@ -22,6 +22,7 @@ if ($running.Count -gt 0) {
 }
 $sources = @(Get-ChildItem -LiteralPath 'src' -Filter '*.cs' | ForEach-Object { $_.FullName })
 $compilerArgs = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/highentropyva+', '/utf8output', ('/out:' + (Join-Path $OutputDirectory 'Prisma.exe')), '/win32manifest:src\app.manifest', '/resource:src\prisma_resolve.lua,Prisma.prisma_resolve.lua', '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Web.Extensions.dll', '/reference:System.Xml.dll', '/reference:System.Xml.Linq.dll', '/reference:System.IO.Compression.dll')
+$compilerArgs += '/resource:src\PrismaMark.png,Prisma.BrandMark.png'
 if (Test-Path -LiteralPath 'Prisma\Prisma.ico') { $compilerArgs += '/win32icon:Prisma\Prisma.ico' }
 & $compiler @compilerArgs @sources
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar Prisma.' }

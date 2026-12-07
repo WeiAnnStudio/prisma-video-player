@@ -19,13 +19,13 @@ Abre el zip y arrastra **Prisma.app** a la carpeta **Aplicaciones**. Prisma no e
 
 ### Novedades de la versión {{VERSION}}
 
-- Mac: se ven los vídeos AV1 en Macs con chip Apple (M1 o posterior) que no los decodifican con el sistema, gracias a un segundo motor (mpv) incluido. Con él la imagen es de 8 bits.
-- Mac: el código de tiempo se selecciona con un solo clic.
-- Mac: el mínimo pasa a ser macOS 15.
-- Tamaño de la imagen ajustable: rueda del ratón o pellizco, Ctrl/⌘ + y −, 100 % píxel a píxel, y arrastrar para moverla.
-- Código de tiempo en directo: clic para copiarlo o escribir otro y saltar (00:00:03:10, 3:10, 310, +10).
-- En las notas, «+ TC actual» (Ctrl+T / ⌘T) inserta el código de tiempo donde está el reproductor.
-- El documento de ajustes de la carpeta de Google Drive lleva una casilla por nota y omite los títulos «Nota N» sin cambiar.
-- Desaparece la conexión con Claude y ChatGPT: las notas llegan a la nube solo a través de la carpeta de Google Drive sincronizada en el equipo.
+- Forma de onda y picómetro bajo el vídeo (W y P), cada uno se muestra u oculta por separado.
+- Al avanzar fotograma a fotograma (← / →) se oye el audio de ese fotograma.
+- In y Out (I y O) para repetir un tramo en bucle; Alt+X / ⌥X los quita.
+- Guías de seguridad (acción 93 %, títulos 90 %) y cruz de centro sobre la imagen (G).
+- Transcripción en el propio equipo (T) para buscar palabras y saltar a cada frase. Windows: whisper.cpp y el modelo Whisper «small», que se descargan una sola vez (unos 490 MB) y solo si lo aceptas. Mac: reconocimiento de voz de Apple, sin conexión.
+- Notas: el código de tiempo se puede editar o llevar al cabezal; se pasa a la nota anterior o siguiente sin cerrarla; clic derecho para eliminar; los títulos «Nota N» se renumeran solos.
+- Código de tiempo: se pueden elegir cifras sueltas o parejas (doble clic).
+- Mover el cabezal ya no pausa, y un clic fuera de un cuadro de texto devuelve los atajos al reproductor.
 
 ### Huellas SHA-256

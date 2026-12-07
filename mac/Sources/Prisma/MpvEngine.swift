@@ -183,6 +183,14 @@ final class MpvEngine: PlaybackEngine {
         run([direction >= 0 ? "frame-step" : "frame-back-step"])
     }
 
+    // libmpv tiene su propio bucle A-B: repite el tramo exacto.
+    func setLoop(start: Double?, end: Double?) {
+        var a = "no", b = "no"
+        if let start, let end, end > start { a = String(format: "%.6f", start); b = String(format: "%.6f", end) }
+        run(["set", "ab-loop-a", a])
+        run(["set", "ab-loop-b", b])
+    }
+
     // libmpv reproduce hacia delante a cualquier velocidad razonable, pero no hacia atrás.
     func supportsNative(rate: Double) -> Bool { rate > 0 && rate <= 16 }
 

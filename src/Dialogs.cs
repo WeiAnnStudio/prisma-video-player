@@ -20,15 +20,15 @@ namespace Prisma
             {
                 Choice choice = Choice.Cancel;
                 dialog.Padding = new Padding(S(24), S(18), S(24), S(18));
-                Label heading = new Label { Text = title, Font = new Font("Segoe UI Semibold", 15), Dock = DockStyle.Top, Height = S(46), ForeColor = Theme.Ink, AutoEllipsis = true };
-                TextBox text = new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theme.Panel, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 10), Text = body, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, TabStop = false };
+                Label heading = new Label { Text = title, Font = Typography.Heading(15), Dock = DockStyle.Top, Height = S(46), ForeColor = Theme.Ink, AutoEllipsis = true };
+                TextBox text = new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theme.Panel, ForeColor = Theme.Ink, Font = Typography.Ui(10), Text = body, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, TabStop = false };
                 Theme.DarkScrollbars(text);
                 Panel buttons = new Panel { Dock = DockStyle.Bottom, Height = S(52) };
                 Panel field = null;
                 if (input != null)
                 {
                     field = new SurfacePanel { Dock = DockStyle.Bottom, Height = S(42) };
-                    input.BorderStyle = BorderStyle.None; input.BackColor = Theme.Background; input.ForeColor = Theme.Ink; input.Font = new Font("Segoe UI", 10);
+                    input.BorderStyle = BorderStyle.None; input.BackColor = Theme.Background; input.ForeColor = Theme.Ink; input.Font = Typography.Ui(10);
                     field.Controls.Add(input);
                     field.Resize += delegate { input.SetBounds(S(10), S(11), Math.Max(1, field.Width - S(20)), S(22)); };
                 }

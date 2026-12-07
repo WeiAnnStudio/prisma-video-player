@@ -196,19 +196,24 @@ extension PlayerWindowController {
 
     func showShortcuts() {
         Dialogs.text("Atajos de teclado",
-            "⌘O   Abrir uno o varios vídeos\n⇧⌘O   Añadir a la lista\nEspacio   Reproducir / pausar\n← / →   Fotograma anterior / siguiente\n, / .   Fotograma anterior / siguiente\n⇧← / ⇧→   Retroceder / avanzar 5 segundos\n" +
-            "J / K / L   Retroceder / pausar / avanzar\nRepite J o L para acelerar hasta 16×; la tecla contraria frena.\n⇧J / ⇧L   Revisión a media velocidad\nI   Resumen sobre el vídeo\n⌘I   Información completa\n" +
-            "M   Añadir nota en este fotograma\nN   Mostrar notas\n⌘↩   Guardar nota en edición\n⌘T   (editando una nota) Insertar el código de tiempo actual\nEsc   Cancelar edición / salir de pantalla completa\n↑ / ↓   Volumen\n⇧⌘M   Silenciar\nInicio   Volver al principio\nS   Detener\nF   Pantalla completa\n⇧⌘R   Enviar notas a DaVinci Resolve\n\n" +
+            "⌘O   Abrir uno o varios vídeos\n⇧⌘O   Añadir a la lista\nEspacio   Reproducir / pausar\n← / →   Fotograma anterior / siguiente (se oye su audio)\n, / .   Fotograma anterior / siguiente\n⇧← / ⇧→   Retroceder / avanzar 5 segundos\n" +
+            "J / K / L   Retroceder / pausar / avanzar\nRepite J o L para acelerar hasta 16×; la tecla contraria frena.\n⇧J / ⇧L   Revisión a media velocidad\n" +
+            "I / O   Marcar entrada / salida: el tramo se repite en bucle\n⇧I / ⇧O   Ir a la entrada / salida\n⌥X   Quitar In y Out\n" +
+            "W   Mostrar u ocultar la forma de onda\nP   Mostrar u ocultar el picómetro\nG   Guías de seguridad (acción 93 %, títulos 90 %) y centro\nT   Transcripción · ⌘F   Buscar en la transcripción\n" +
+            "⇧⌘I   Resumen sobre el vídeo\n⌘I   Información completa\n" +
+            "M   Añadir nota en este fotograma\nN   Mostrar notas\n⌘↩   Guardar nota en edición\n⌥⌘↑ / ⌥⌘↓   (editando una nota) Nota anterior / siguiente\n⌘T   (editando una nota) Insertar el código de tiempo actual\nClic derecho en una nota   Ir, editar o eliminar\n" +
+            "Esc   Cancelar edición / salir de pantalla completa\n↑ / ↓   Volumen\n⇧⌘M   Silenciar\nInicio   Volver al principio\nS   Detener\nF   Pantalla completa\n⇧⌘R   Enviar notas a DaVinci Resolve\n\n" +
             "⌘+ / ⌘−   Acercar / alejar la imagen (también rueda del ratón o pellizco sobre el vídeo)\n⌘0   Ajustar la imagen a la ventana\n⌘1   Imagen al 100 % (píxel a píxel)\nArrastrar   Mover la imagen ampliada\n" +
-            "Clic en el código de tiempo   Escribir +200, -30 u otro código y pulsar ↩ para ir\n⌘G   Ir a un código de tiempo (00:00:03:10, 3:10, 310, +10)\n⇧⌘C   Copiar el código de tiempo\n\n" +
+            "Clic en el código de tiempo   Escribir +200, -30 u otro código y pulsar ↩ para ir; doble clic selecciona una pareja de cifras\n⌘G   Ir a un código de tiempo (00:00:03:10, 3:10, 310, +10)\n⇧⌘C   Copiar el código de tiempo\n\n" +
+            "Mientras escribes en una nota o en el buscador, las letras son texto. Haz clic fuera del cuadro para volver a usar los atajos (la nota sigue abierta).\n" +
             "Doble clic sobre el vídeo: pantalla completa.")
     }
 
     func showAbout() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7"
         Dialogs.text("Acerca de Prisma",
             "PRISMA  ·  Versión \(version) para Mac\nReproductor y revisor de vídeo, en español.\n\n" +
-            "Prisma no se conecta a internet ni envía datos. Solo abre los archivos que eliges tú.\n\n" +
+            "Prisma no se conecta a internet ni envía datos. Solo abre los archivos que eliges tú. La transcripción usa el reconocimiento de voz de Apple dentro de este Mac, sin conexión.\n\n" +
             "En Mac usa el motor de vídeo de Apple (AVFoundation y VideoToolbox): ProRes, HEVC y H.264, incluidos 10 bits y HDR. Las notas son las mismas que en Prisma para Windows.\n\n" +
             "Código abierto: GPL-3.0-o-posterior. Sin garantía.\n\n" +
             "Esta versión no está firmada por Apple. La primera vez, macOS pide permiso en Ajustes del Sistema > Privacidad y seguridad > «Abrir igualmente».")

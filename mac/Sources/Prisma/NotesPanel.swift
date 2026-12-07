@@ -43,7 +43,7 @@ private final class MarkerRow: NSTableRowView {
 }
 
 // Review notes beside the video: list, editor and the team actions (cloud, Resolve, import, export).
-final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate {
+final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, NSTextFieldDelegate {
     var onAdd: (() -> Void)?
     var onImport: (() -> Void)?
     var onExport: ((NSView) -> Void)?
@@ -52,6 +52,10 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
     var onChanged: (() -> Void)?
     var onJump: ((ReviewMarker) -> Void)?
     var onEditingEnded: (() -> Void)?
+    /// El editor cambió el fotograma de la nota: el reproductor va ahí para verlo.
+    var onPreview: ((Int64) -> Void)?
+    /// Fotograma donde está el reproductor, para «Al cabezal».
+    var currentFrame: (() -> Int64)?
     /// Timecode where the player is now, for "+ TC actual" (⌘T) in the editor.
     var currentTimecode: (() -> String)?
 
@@ -59,6 +63,7 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
     private var sorted: [ReviewMarker] = []
     private(set) var editing: ReviewMarker?
     private var editingIsNew = false
+    private var pendingFrame: Int64 = 0
 
     private let heading = Theme.label("Notas", size: 18, weight: .semibold)
     private let subtitle = Theme.label("Revisión con código de tiempo", size: 12, color: Theme.muted)
@@ -79,7 +84,15 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
     // Editor
     private let editor = FlippedView()
     private let editorTitle = Theme.label("Nueva nota", size: 18, weight: .semibold)
-    private let editorCode = Theme.label("", size: 13, color: Theme.accent)
+    // El código de tiempo de la nota se puede escribir (00:00:03:10, +10, -1:00...) o llevar al cabezal.
+    private let codeField = NSTextField(string: "")
+    private let frameLabel = Theme.label("", size: 12, color: Theme.muted)
+    private lazy var moveHere: FlatButton = FlatButton("Al cabezal", style: .outlined, tip: "Llevar la nota al fotograma donde está el reproductor") { [weak self] in
+        guard let self, let frame = self.currentFrame?() else { return }
+        self.setPendingFrame(frame, quiet: false)
+    }
+    private lazy var previousNote: FlatButton = FlatButton("", symbol: "chevron.up", style: .outlined, tip: "Nota anterior (⌥⌘↑)") { [weak self] in self?.openNeighbor(-1) }
+    private lazy var nextNote: FlatButton = FlatButton("", symbol: "chevron.down", style: .outlined, tip: "Nota siguiente (⌥⌘↓)") { [weak self] in self?.openNeighbor(1) }
     private let nameLabel = Theme.label("Título", size: 12, color: Theme.muted)
     private let nameField = NSTextField(string: "")
     private let noteLabel = Theme.label("Nota", size: 12, color: Theme.muted)
@@ -105,6 +118,9 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
         table.action = #selector(rowClicked)
         table.doubleAction = #selector(rowDoubleClicked)
         table.selectionHighlightStyle = .regular
+        let context = NSMenu()
+        context.delegate = self
+        table.menu = context
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
@@ -121,12 +137,19 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
         noteView.isAutomaticQuoteSubstitutionEnabled = false; noteView.isAutomaticDashSubstitutionEnabled = false
         noteScroll.borderType = .noBorder; noteScroll.drawsBackground = true; noteScroll.backgroundColor = Theme.background
         noteScroll.wantsLayer = true; noteScroll.layer?.cornerRadius = 8
-        editorCode.font = Theme.mono(13)
+        codeField.font = Theme.mono(14); codeField.textColor = Theme.accent; codeField.alignment = .center
+        codeField.drawsBackground = true; codeField.backgroundColor = Theme.accentSoft
+        codeField.isBezeled = false; codeField.isBordered = false; codeField.focusRingType = .none
+        codeField.wantsLayer = true; codeField.layer?.cornerRadius = 6
+        codeField.delegate = self
+        codeField.toolTip = "Código de tiempo de la nota: escribe otro (00:00:03:10, +10, -1:00) y pulsa ↩"
+        previousNote.keyEquivalent = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)); previousNote.keyEquivalentModifierMask = [.command, .option]
+        nextNote.keyEquivalent = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)); nextNote.keyEquivalentModifierMask = [.command, .option]
         saveButton.keyEquivalent = "\r"; saveButton.keyEquivalentModifierMask = [.command]
         cancelButton.keyEquivalent = "\u{1b}"
         insertCode.keyEquivalent = "t"; insertCode.keyEquivalentModifierMask = [.command]
         editor.isHidden = true
-        for v in [editorTitle, editorCode, nameLabel, nameField, noteLabel, insertCode, noteScroll, saveButton, cancelButton, deleteButton] as [NSView] { editor.addSubview(v) }
+        for v in [editorTitle, previousNote, nextNote, codeField, moveHere, frameLabel, nameLabel, nameField, noteLabel, insertCode, noteScroll, saveButton, cancelButton, deleteButton] as [NSView] { editor.addSubview(v) }
         for v in [heading, subtitle, count, add, scrollView, empty, hint, cloud, resolve, importButton, exportButton, editor] as [NSView] { addSubview(v) }
         refresh(nil)
     }
@@ -148,8 +171,12 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
         scrollView.frame = NSRect(x: 0, y: 116, width: w, height: max(40, h - 116 - 120))
         empty.frame = NSRect(x: pad, y: 150, width: inner, height: 90)
         editor.frame = bounds
-        editorTitle.frame = NSRect(x: pad, y: 18, width: inner, height: 26)
-        editorCode.frame = NSRect(x: pad, y: 48, width: inner, height: 18)
+        editorTitle.frame = NSRect(x: pad, y: 18, width: max(0, inner - 84), height: 26)
+        previousNote.frame = NSRect(x: pad + inner - 78, y: 16, width: 36, height: 28)
+        nextNote.frame = NSRect(x: pad + inner - 38, y: 16, width: 36, height: 28)
+        codeField.frame = NSRect(x: pad, y: 47, width: 120, height: 24)
+        moveHere.frame = NSRect(x: pad + 128, y: 46, width: 96, height: 26)
+        frameLabel.frame = NSRect(x: pad + 232, y: 51, width: max(0, inner - 232), height: 18)
         nameLabel.frame = NSRect(x: pad, y: 80, width: inner, height: 16)
         nameField.frame = NSRect(x: pad, y: 100, width: inner, height: 26)
         noteLabel.frame = NSRect(x: pad, y: 138, width: max(0, inner - 112), height: 16)
@@ -212,10 +239,12 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
     var isEditing: Bool { editing != nil }
 
     func beginEdit(_ marker: ReviewMarker, isNew: Bool) {
-        guard let doc else { return }
+        guard doc != nil else { return }
+        // Otra nota abierta: se guarda antes, como en Windows (no se pierde lo escrito).
+        if let open = editing, open !== marker { commitEdit() }
         editing = marker; editingIsNew = isNew
         editorTitle.stringValue = isNew ? "Nueva nota" : "Editar nota"
-        editorCode.stringValue = doc.timecode(marker.frame) + "  ·  fotograma \(marker.frame)"
+        setPendingFrame(marker.frame, quiet: true)
         nameField.stringValue = marker.name
         noteView.string = marker.note
         deleteButton.isHidden = isNew
@@ -242,7 +271,10 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
         let name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         marker.name = String((name.isEmpty ? "Nota" : name).prefix(ReviewDocument.maxNameLength))
         marker.note = String(noteView.string.prefix(ReviewDocument.maxNoteLength))
+        applyCode()
+        marker.frame = pendingFrame
         if editingIsNew { doc.markers.append(marker) }
+        doc.renumberDefaultNames()
         endEdit()
         onChanged?()
     }
@@ -252,7 +284,72 @@ final class NotesPanel: FlippedView, NSTableViewDataSource, NSTableViewDelegate 
     private func deleteEditing() {
         guard let marker = editing, let doc else { return }
         doc.markers.removeAll { $0 === marker }
+        doc.renumberDefaultNames()
         endEdit()
+        onChanged?()
+    }
+
+    // MARK: Posición de la nota en edición y notas vecinas
+
+    /// Fotograma de la nota en edición: lo que se ve en el editor; se guarda al guardar la nota.
+    private func setPendingFrame(_ value: Int64, quiet: Bool) {
+        guard let doc else { return }
+        pendingFrame = doc.clampFrame(value)
+        codeField.stringValue = doc.timecode(pendingFrame)
+        frameLabel.stringValue = "fotograma \(pendingFrame)"
+        if let marker = editing {
+            previousNote.isEnabled = doc.neighbor(of: marker, frame: pendingFrame, direction: -1) != nil
+            nextNote.isEnabled = doc.neighbor(of: marker, frame: pendingFrame, direction: 1) != nil
+        }
+        if !quiet { onPreview?(pendingFrame) }
+    }
+
+    /// Lee el código escrito en el editor; si no es válido, vuelve al que tenía.
+    private func applyCode() {
+        guard let doc, editing != nil else { return }
+        let text = codeField.stringValue.trimmingCharacters(in: .whitespaces)
+        if text == doc.timecode(pendingFrame) { return }
+        if !text.isEmpty, let frame = doc.parseTimecode(text, current: pendingFrame) { setPendingFrame(frame, quiet: false) }
+        else { codeField.stringValue = doc.timecode(pendingFrame) }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === codeField else { return false }
+        if selector == #selector(NSResponder.insertNewline(_:)) { applyCode(); textView.selectAll(nil); return true }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        if (obj.object as? NSTextField) === codeField { applyCode() }
+    }
+
+    /// Guarda la nota abierta y abre la anterior o la siguiente; el reproductor va a ella.
+    func openNeighbor(_ direction: Int) {
+        guard let doc, let marker = editing, let target = doc.neighbor(of: marker, frame: pendingFrame, direction: direction) else { return }
+        commitEdit()
+        onJump?(target)
+        beginEdit(target, isNew: false)
+    }
+
+    // MARK: Clic derecho en la lista
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let row = table.clickedRow
+        guard row >= 0, row < sorted.count else { return }
+        let marker = sorted[row]
+        menu.addItem(BlockMenuItem(title: "Ir a la nota", keyEquivalent: "") { [weak self] in self?.onJump?(marker) })
+        menu.addItem(BlockMenuItem(title: "Editar nota", keyEquivalent: "") { [weak self] in self?.onJump?(marker); self?.beginEdit(marker, isNew: false) })
+        menu.addItem(.separator())
+        menu.addItem(BlockMenuItem(title: "Eliminar nota", keyEquivalent: "") { [weak self] in self?.deleteMarker(marker) })
+    }
+
+    private func deleteMarker(_ marker: ReviewMarker) {
+        guard let doc else { return }
+        if editing === marker { endEdit() }
+        doc.markers.removeAll { $0 === marker }
+        doc.renumberDefaultNames()
+        refresh(doc)
         onChanged?()
     }
 

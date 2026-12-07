@@ -19,7 +19,7 @@ namespace Prisma
         private readonly MenuStrip menu = new MenuStrip();
         private readonly Panel header = new Panel(), transport = new Panel(), footer = new Panel(), queue = new Panel();
         private readonly VideoSurface video = new VideoSurface();
-        private readonly Label brand = LabelOf("P R I S M A", 13, Theme.Ink), fileName = LabelOf("Reproductor de vídeo", 9, Theme.Muted);
+        private readonly Label brand = LabelOf("Prisma", 17, Theme.Ink), fileName = LabelOf("Reproductor de vídeo", 9, Theme.Muted);
         private readonly Label status = LabelOf("Listo para abrir un vídeo", 9, Theme.Muted), format = LabelOf("", 9, Theme.Accent);
         private readonly Label time = LabelOf("00:00 / 00:00", 10, Theme.Ink);
         private readonly FlatButton open = new FlatButton("Abrir vídeo", "Abrir vídeo", true);
@@ -55,7 +55,7 @@ namespace Prisma
         {
             startupFiles = files; settingsPath = dataPath; settings = Settings.Load(dataPath);
             Text = "Prisma — Reproductor de vídeo";
-            BackColor = Theme.Background; ForeColor = Theme.Ink; Font = new Font("Segoe UI", 10);
+            BackColor = Theme.Background; ForeColor = Theme.Ink; Font = Typography.Ui(10);
             AutoScaleMode = AutoScaleMode.None; KeyPreview = true; AllowDrop = true;
             using (Graphics g = CreateGraphics()) dpiScale = g.DpiX / 96f;
             MinimumSize = new Size(S(790), S(550));
@@ -69,22 +69,27 @@ namespace Prisma
             string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Prisma.ico");
             if (File.Exists(iconPath)) Icon = new Icon(iconPath);
             BuildMenus();
-            menu.BackColor = Theme.Background; menu.ForeColor = Theme.Ink; menu.Renderer = new DarkRenderer(); menu.Dock = DockStyle.None; menu.Font = new Font("Segoe UI", 9);
+            menu.BackColor = Theme.Background; menu.ForeColor = Theme.Ink; menu.Renderer = new DarkRenderer(); menu.Dock = DockStyle.None; menu.Font = Typography.Ui(9);
             header.BackColor = Theme.Background; transport.BackColor = Theme.Panel; footer.BackColor = Theme.Background;
-            brand.Font = new Font("Segoe UI Semibold", 13); time.Font = new Font("Consolas", 10);
+            brand.Font = Typography.Display(17); time.Font = Typography.Mono(10);
             open.Icon = Symbol.Folder; info.Icon = Symbol.Info; notesButton.Icon = Symbol.Notes; queueButton.Icon = Symbol.List;
             info.Text = "Info"; notesButton.Text = "Notas";
             play.Icon = Symbol.Play; previous.Icon = Symbol.Previous; next.Icon = Symbol.Next; stop.Icon = Symbol.Stop;
             back.Icon = Symbol.FrameBack; forward.Icon = Symbol.FrameNext; mute.Icon = Symbol.Volume; full.Icon = Symbol.Fullscreen;
             foreach(FlatButton button in new FlatButton[]{play,previous,next,stop,back,forward,mute,full}) button.IconOnly=true;
             speed.Outlined = true;
-            header.Paint += delegate(object sender, PaintEventArgs e) { using(Pen p=new Pen(Theme.Border)) e.Graphics.DrawLine(p,S(20),header.Height-1,header.Width-S(20),header.Height-1); };
+            header.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                BrandMark.Draw(e.Graphics, new RectangleF(S(23), S(20), S(36), S(36)));
+                using (Pen border = new Pen(Theme.Border))
+                    e.Graphics.DrawLine(border, S(20), header.Height - 1, header.Width - S(20), header.Height - 1);
+            };
             Controls.AddRange(new Control[] { menu, header, video, queue, transport, footer });
             header.Controls.AddRange(new Control[] { brand, fileName, open, info, queueButton });
             transport.Controls.AddRange(new Control[] { seek, previous, play, stop, next, back, forward, time, speed, mute, volume, full });
             footer.Controls.AddRange(new Control[] { status, format });
             queue.BackColor = Theme.Panel; queue.Visible = false;
-            Label queueTitle = LabelOf("Lista de reproducción", 13, Theme.Ink); queueTitle.Font = new Font("Segoe UI Semibold",13); queueTitle.Dock = DockStyle.Top; queueTitle.Height = S(64); queueTitle.Padding = new Padding(S(18), 0, 0, 0);
+            Label queueTitle = LabelOf("Lista de reproducción", 13, Theme.Ink); queueTitle.Font = Typography.Heading(13); queueTitle.Dock = DockStyle.Top; queueTitle.Height = S(64); queueTitle.Padding = new Padding(S(18), 0, 0, 0);
             playlist.Dock = DockStyle.Fill; playlist.BackColor = Theme.Panel; playlist.ForeColor = Theme.Ink; playlist.BorderStyle = BorderStyle.None;
             Theme.DarkScrollbars(playlist);
             playlist.DrawMode = DrawMode.OwnerDrawFixed; playlist.ItemHeight = S(72); playlist.IntegralHeight = false; playlist.AccessibleName = "Lista de reproducción";
@@ -92,6 +97,8 @@ namespace Prisma
             queue.Controls.Add(playlist); queue.Controls.Add(queueTitle);
             InitializeReview();
             InitializeView();
+            InitializeAudio();
+            InitializeTranscript();
             notesPanel.SetScale(dpiScale);
             foreach (Control c in transport.Controls) if (c is FlatButton) tips.SetToolTip(c, c.AccessibleName);
             tips.SetToolTip(open, "Abrir uno o varios archivos (Ctrl+O)");
@@ -129,7 +136,7 @@ namespace Prisma
 
         private static Label LabelOf(string text, float size, Color color)
         {
-            return new Label { Text = text, ForeColor = color, Font = new Font("Segoe UI", size), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, BackColor = Color.Transparent };
+            return new Label { Text = text, ForeColor = color, Font = Typography.Ui(size), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, BackColor = Color.Transparent };
         }
         private int S(int value) { return (int)Math.Round(value * dpiScale); }
         private static string F(double value) { return value.ToString("0.###", CultureInfo.InvariantCulture); }
@@ -154,6 +161,7 @@ namespace Prisma
             playback.DropDownItems.Add(Item("Fotograma anterior    ←", delegate { StepFrame(-1); }));
             ToolStripMenuItem speeds = new ToolStripMenuItem("Velocidad"); AddSpeeds(speeds.DropDownItems); playback.DropDownItems.Add(speeds);
             repeatItem = Item("Repetir este vídeo", delegate { if (engine != null) { bool repeat = engine.Get("loop-file") != "inf"; engine.Set("loop-file", repeat ? "inf" : "no"); repeatItem.Checked = repeat; } }); playback.DropDownItems.Add(repeatItem);
+            AddLoopMenu(playback);
             audioMenu = new ToolStripMenuItem("Audio"); audioMenu.DropDownOpening += delegate { BuildTracks(audioMenu, "audio"); };
             subtitleMenu = new ToolStripMenuItem("Subtítulos"); subtitleMenu.DropDownOpening += delegate { BuildTracks(subtitleMenu, "sub"); };
             // Placeholders make the dynamic menus open before any file has been loaded.
@@ -164,6 +172,10 @@ namespace Prisma
             size.DropDownItems.Add("Ajustar"); view.DropDownItems.Add(size);
             view.DropDownItems.Add(Item("Lista de reproducción    Ctrl+L", ToggleQueue));
             view.DropDownItems.Add(Item("Información del vídeo    Ctrl+I", ShowInfo));
+            view.DropDownItems.Add(Item("Transcripción    T", ToggleTranscript));
+            view.DropDownItems.Add(new ToolStripSeparator());
+            AddAudioMenu(view);
+            AddGuidesMenu(view);
             view.DropDownItems.Add(new ToolStripSeparator());
             hardwareItem = Item("Aceleración por hardware", delegate { if (engine != null && engine.Set("hwdec", settings.Hardware ? "no" : "auto-safe")) { settings.Hardware = !settings.Hardware; hardwareItem.Checked = settings.Hardware; } });
             hardwareItem.Checked = settings.Hardware; view.DropDownItems.Add(hardwareItem);
@@ -173,8 +185,8 @@ namespace Prisma
             autoColorItem.Checked = settings.ColorMode == "auto"; sdrColorItem.Checked = settings.ColorMode == "sdr";
             color.DropDownItems.Add(autoColorItem); color.DropDownItems.Add(sdrColorItem); view.DropDownItems.Add(color);
             ToolStripMenuItem help = new ToolStripMenuItem("Ayuda");
-            help.DropDownItems.Add(Item("Atajos de teclado", delegate { ShowText("Atajos de teclado", "Ctrl+O   Abrir uno o varios vídeos\r\nCtrl+Mayús+O   Añadir a la lista\r\nEspacio   Reproducir / pausar\r\n← / →   Fotograma anterior / siguiente\r\nMayús+← / →   Retroceder / avanzar 5 segundos\r\nJ / K / L   Retroceder / pausar / avanzar\r\nRepite J o L para acelerar hasta 16×; la tecla contraria frena.\r\nMayús+J / L   Revisión a media velocidad\r\nI   Resumen sobre el vídeo\r\nCtrl+I   Información completa\r\nM   Añadir marcador con nota\r\nCtrl+M   Mostrar notas\r\nCtrl+Intro   Guardar nota en edición\r\n↑ / ↓   Volumen\r\nCtrl+Mayús+M   Silenciar\r\nInicio   Volver al principio\r\nS   Detener\r\nF o F11   Pantalla completa\r\nEsc   Salir de pantalla completa\r\nCtrl + / Ctrl −   Acercar / alejar la imagen (también con la rueda sobre el vídeo)\r\nCtrl+0   Ajustar la imagen a la ventana\r\nCtrl+1   Imagen al 100 % (píxel a píxel)\r\nArrastrar   Mover la imagen ampliada · Clic central: ajustar / 100 %\r\nClic en el código de tiempo   Escribir +200, -30 o un código para saltar\r\nCtrl+G   Ir a un código de tiempo (00:00:03:10, 3:10, 310, +10)\r\nCtrl+Mayús+C   Copiar el código de tiempo\r\nCtrl+T   (editando una nota) Insertar el código de tiempo actual\r\nCtrl+L   Mostrar lista\r\n\r\nDoble clic sobre el vídeo: pantalla completa.\r\nEl retroceso continuo usa búsquedas precisas, sin audio, y puede ir a saltos con archivos exigentes."); }));
-            help.DropDownItems.Add(Item("Acerca de Prisma", delegate { ShowText("Acerca de Prisma", "PRISMA  ·  Versión 0.6\r\nReproductor de vídeo para Windows, en español.\r\n\r\nPrisma no se conecta a internet ni envía datos. Solo abre los archivos que eliges tú.\r\n\r\nInterfaz propia con motor libmpv y FFmpeg.\r\nMotor: " + (engine == null ? "no disponible" : engine.Get("mpv-version")) + "\r\n\r\nCódigo abierto: GPL-3.0-o-posterior.\r\nSin garantía. Licencias y procedencia en la carpeta licencias.\r\n\r\nLa profundidad de color indicada corresponde al archivo. La salida final depende de Windows, la GPU, el cable y la pantalla.\r\n\r\nProRes estándar es compatible; ProRes RAW no está incluido."); }));
+            help.DropDownItems.Add(Item("Atajos de teclado", delegate { ShowText("Atajos de teclado", Shortcuts); }));
+            help.DropDownItems.Add(Item("Acerca de Prisma", delegate { ShowText("Acerca de Prisma", "PRISMA  ·  Versión 0.7\r\nReproductor de vídeo para Windows, en español.\r\n\r\nPrisma no envía datos. Solo abre los archivos que eliges tú. La única conexión a internet es la descarga, una vez y solo si la aceptas, del programa de transcripción y su modelo de voz; la transcripción se hace en este equipo.\r\n\r\nInterfaz propia con motor libmpv y FFmpeg.\r\nMotor: " + (engine == null ? "no disponible" : engine.Get("mpv-version")) + "\r\n\r\nCódigo abierto: GPL-3.0-o-posterior.\r\nSin garantía. Licencias y procedencia en la carpeta licencias (también las de whisper.cpp y el modelo Whisper, MIT).\r\n\r\nLa profundidad de color indicada corresponde al archivo. La salida final depende de Windows, la GPU, el cable y la pantalla.\r\n\r\nProRes estándar es compatible; ProRes RAW no está incluido."); }));
             menu.Items.AddRange(new ToolStripItem[] { file, playback, audioMenu, subtitleMenu, view, help }); MainMenuStrip = menu;
         }
 
@@ -185,17 +197,21 @@ namespace Prisma
             int mh = fullscreen ? 0 : S(28), hh = fullscreen ? 0 : S(76), th = S(100), fh = S(28), gap = fullscreen ? 0 : S(12);
             menu.Visible = header.Visible = !fullscreen;
             menu.SetBounds(0, 0, w, mh); header.SetBounds(0, mh, w, hh);
-            brand.SetBounds(S(24), S(10), S(180), S(28));
-            fileName.SetBounds(S(24), S(38), Math.Max(0, w - S(480)), S(23));
-            open.SetBounds(w - S(432), S(19), S(130), S(36));
-            info.SetBounds(w - S(290), S(19), S(78), S(36));
+            brand.SetBounds(S(69), S(9), S(180), S(34));
+            fileName.SetBounds(S(69), S(42), Math.Max(0, w - S(613)), S(20));
+            open.SetBounds(w - S(520), S(19), S(130), S(36));
+            info.SetBounds(w - S(378), S(19), S(78), S(36));
+            transcriptButton.SetBounds(w - S(290), S(19), S(78), S(36));
             notesButton.SetBounds(w - S(202), S(19), S(90), S(36));
             queueButton.SetBounds(w - S(102), S(19), S(78), S(36));
-            int qw = notesShown ? S(350) : queueShown ? S(300) : 0;
-            video.SetBounds(gap, mh + hh + gap, Math.Max(1, w - qw - gap*2 - (qw>0 ? gap : 0)), Math.Max(1, h - mh - hh - th - fh - gap*2));
+            int qw = notesShown || transcriptShown ? S(350) : queueShown ? S(300) : 0;
+            int ah = AudioStripShown ? S(70) : 0;
+            video.SetBounds(gap, mh + hh + gap, Math.Max(1, w - qw - gap*2 - (qw>0 ? gap : 0)), Math.Max(1, h - mh - hh - th - fh - ah - gap*2));
             queue.SetBounds(w - qw - gap, mh + hh + gap, qw, video.Height); queue.Visible = queueShown;
             notesPanel.SetBounds(w - qw - gap, mh + hh + gap, qw, video.Height); notesPanel.Visible = notesShown;
-            notesButton.Active=notesShown; queueButton.Active=queueShown;
+            transcriptPanel.SetBounds(w - qw - gap, mh + hh + gap, qw, video.Height); transcriptPanel.Visible = transcriptShown;
+            notesButton.Active=notesShown; queueButton.Active=queueShown; transcriptButton.Active=transcriptShown;
+            audioStrip.SetBounds(0, h - th - fh - ah, w, ah); audioStrip.Visible = ah > 0;
             transport.SetBounds(0, h - th - fh, w, th); footer.SetBounds(0, h - fh, w, fh);
             seek.SetBounds(S(16), S(4), w - S(32), S(28));
             int y = S(42), bh = S(36);
@@ -241,6 +257,7 @@ namespace Prisma
                 statusUntil = DateTime.MinValue; EndTimecodeEdit(); ResetZoom();
                 video.Invalidate(); RefreshQueue(); UpdateMetadata();
                 LoadReview();
+                ResetLoop(); AudioFileLoaded(); LoadTranscript(); guidesSignature = "";
             }
             if (id == 7 && detail.Length > 0)
             {
@@ -270,6 +287,7 @@ namespace Prisma
             CheckDroppedFiles();
             CheckVideoSize();
             TickReview();
+            UpdateAudioStrip(); UpdateGuides(); TickTranscript();
         }
         internal static string Clock(double seconds)
         {
@@ -399,7 +417,7 @@ namespace Prisma
             if (position + delta < 0 || position + delta >= count) return;
             engine.Set("playlist-pos", (position + delta).ToString()); engine.Set("pause", "no"); stopped = false;
         }
-        private void ToggleQueue() { queueShown = !queueShown; if (queueShown) notesShown = false; LayoutPlayer(); }
+        private void ToggleQueue() { queueShown = !queueShown; if (queueShown) { notesShown = false; transcriptShown = false; } LayoutPlayer(); }
         private void RefreshQueue()
         {
             int count = (int)engine.Number("playlist/count"), position = (int)engine.Number("playlist-pos");
@@ -428,7 +446,7 @@ namespace Prisma
             Theme.Box(e.Graphics,r,S(8),selected ? Theme.AccentSoft : Theme.Card,selected ? Color.FromArgb(72,122,106) : Theme.Border);
             TextRenderer.DrawText(e.Graphics,(e.Index+1).ToString("00"),Font,new Rectangle(r.X+S(10),r.Y,S(30),r.Height),selected ? Theme.Accent : Theme.Muted,TextFormatFlags.VerticalCenter);
             TextRenderer.DrawText(e.Graphics,playlist.Items[e.Index].ToString(),Font,new Rectangle(r.X+S(46),r.Y+S(10),r.Width-S(56),S(24)),Theme.Ink,TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
-            using(Font small=new Font("Segoe UI",8)) TextRenderer.DrawText(e.Graphics,"VÍDEO LOCAL",small,new Rectangle(r.X+S(47),r.Y+S(34),r.Width-S(56),S(18)),Theme.Muted);
+            using(Font small=Typography.Ui(8)) TextRenderer.DrawText(e.Graphics,"VÍDEO LOCAL",small,new Rectangle(r.X+S(47),r.Y+S(34),r.Width-S(56),S(18)),Theme.Muted);
         }
         private void AddSpeeds(ToolStripItemCollection items)
         {
@@ -439,7 +457,7 @@ namespace Prisma
         }
         private void ShowSpeedMenu()
         {
-            ContextMenuStrip popup = new ContextMenuStrip { Renderer = new DarkRenderer(), BackColor = Theme.Panel };
+            ContextMenuStrip popup = new ContextMenuStrip { Renderer = new DarkRenderer(), Font = Typography.Ui(9), BackColor = Theme.Panel };
             AddSpeeds(popup.Items); popup.Closed += delegate { popup.Dispose(); }; popup.Show(speed, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
         }
         private void BuildTracks(ToolStripMenuItem target, string type)
@@ -504,11 +522,11 @@ namespace Prisma
         private void ShowText(string title, string content)
         {
             using (Form dialog = new Form { Text = title + " — Prisma", Size = new Size(S(660), S(640)), MinimumSize = new Size(S(450), S(340)), StartPosition = FormStartPosition.CenterParent, BackColor = Theme.Panel, ForeColor = Theme.Ink, ShowInTaskbar = false, Icon = Icon, AutoScaleMode=AutoScaleMode.None })
-            using (TextBox body = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Background, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 10), Text = content, Dock = DockStyle.Fill })
+            using (TextBox body = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Background, ForeColor = Theme.Ink, Font = Typography.Ui(10), Text = content, Dock = DockStyle.Fill })
             {
                 dialog.Padding = new Padding(S(24));
                 Theme.DarkScrollbars(body);
-                Label heading=LabelOf(title,18,Theme.Ink); heading.Font=new Font("Segoe UI Semibold",18); heading.Dock=DockStyle.Top; heading.Height=S(62); heading.TextAlign=ContentAlignment.TopLeft;
+                Label heading=LabelOf(title,18,Theme.Ink); heading.Font=Typography.Heading(18); heading.Dock=DockStyle.Top; heading.Height=S(62); heading.TextAlign=ContentAlignment.TopLeft;
                 SurfacePanel contentPanel=new SurfacePanel { Dock=DockStyle.Fill, Padding=new Padding(S(18)) }; contentPanel.Controls.Add(body);
                 Panel buttons=new Panel { Dock=DockStyle.Bottom, Height=S(60) };
                 FlatButton close=new FlatButton("Cerrar","Cerrar ventana",true) { DialogResult=DialogResult.Cancel, Size=new Size(S(100),S(36)), Anchor=AnchorStyles.Right|AnchorStyles.Bottom };
@@ -523,7 +541,8 @@ namespace Prisma
         {
             bool? typing = TimecodeKey(keyData);
             if (typing.HasValue) return typing.Value || base.ProcessCmdKey(ref msg, keyData);
-            if (notesPanel.Editing && notesPanel.ContainsFocus) return base.ProcessCmdKey(ref msg, keyData);
+            // Mientras se escribe (nota, búsqueda...), las letras son texto; los atajos vuelven al pinchar fuera.
+            if (ActiveControlIsText()) return base.ProcessCmdKey(ref msg, keyData);
             if (ViewKey(keyData)) return true;
             if (keyData == (Keys.Control | Keys.O)) { ChooseFiles(false); return true; }
             if (keyData == (Keys.Control | Keys.Shift | Keys.O)) { ChooseFiles(true); return true; }
@@ -531,6 +550,12 @@ namespace Prisma
             if (keyData == (Keys.Control | Keys.L)) { ToggleQueue(); return true; }
             if (keyData == (Keys.Control | Keys.M)) { ToggleNotes(); return true; }
             if (keyData == (Keys.Control | Keys.Shift | Keys.R)) { SendToResolve(); return true; }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.I)) { ToggleSummary(); return true; }
+            if (keyData == (Keys.Control | Keys.F)) { if (!transcriptShown) ToggleTranscript(); transcriptPanel.FocusSearch(); return true; }
+            if (keyData == Keys.W) { ToggleWave(); return true; }
+            if (keyData == Keys.P) { ToggleMeter(); return true; }
+            if (keyData == Keys.G) { ToggleGuides(); return true; }
+            if (keyData == Keys.T) { ToggleTranscript(); return true; }
             if (keyData == Keys.F11 || keyData == Keys.F) { ToggleFullscreen(); return true; }
             if (keyData == Keys.Escape && fullscreen) { ToggleFullscreen(); return true; }
             if (engine != null)
@@ -547,7 +572,11 @@ namespace Prisma
                     case Keys.L: StartShuttle(1, false); return true;
                     case Keys.Shift | Keys.J: StartShuttle(-1, true); return true;
                     case Keys.Shift | Keys.L: StartShuttle(1, true); return true;
-                    case Keys.I: ToggleSummary(); return true;
+                    case Keys.I: SetLoopPoint(true); return true;
+                    case Keys.O: SetLoopPoint(false); return true;
+                    case Keys.Shift | Keys.I: GoToLoopPoint(true); return true;
+                    case Keys.Shift | Keys.O: GoToLoopPoint(false); return true;
+                    case Keys.Alt | Keys.X: ClearLoop(); return true;
                     case Keys.Up: ChangeVolume(5); return true;
                     case Keys.Down: ChangeVolume(-5); return true;
                     case Keys.M: AddMarker(); return true;
@@ -567,7 +596,8 @@ namespace Prisma
         private void SaveAndClose(object sender, FormClosingEventArgs e)
         {
             notesPanel.CommitEdit();
-            closing = true; timer.Stop();
+            closing = true; timer.Stop(); cancelTranscription = true; analysisToken++;
+            scrubber.Dispose();
             Rectangle b = fullscreen ? normalBounds : WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             settings.X = b.X; settings.Y = b.Y; settings.Width = b.Width; settings.Height = b.Height;
             if (engine != null) settings.Volume = (int)Math.Max(0, Math.Min(100, engine.Number("volume")));

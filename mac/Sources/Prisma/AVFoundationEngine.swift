@@ -12,6 +12,7 @@ final class AVFoundationEngine: PlaybackEngine {
     private var endObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
     private var rateObserver: NSKeyValueObservation?
+    private var loopObserver: Any?
 
     var onTick: (() -> Void)?
     var onEnded: (() -> Void)?
@@ -60,6 +61,7 @@ final class AVFoundationEngine: PlaybackEngine {
     }
 
     func unload() {
+        setLoop(start: nil, end: nil)
         player.pause()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil; statusObserver = nil
@@ -78,6 +80,19 @@ final class AVFoundationEngine: PlaybackEngine {
     }
 
     func step(_ direction: Int) { player.currentItem?.step(byCount: direction) }
+
+    // Al cruzar la salida (Out) reproduciendo hacia delante, vuelve a la entrada (In) exacta.
+    func setLoop(start: Double?, end: Double?) {
+        if let loopObserver { player.removeTimeObserver(loopObserver) }
+        loopObserver = nil
+        guard let start, let end, end > start else { return }
+        let back = CMTime(seconds: start, preferredTimescale: 600)
+        let out = NSValue(time: CMTime(seconds: end, preferredTimescale: 600))
+        loopObserver = player.addBoundaryTimeObserver(forTimes: [out], queue: .main) { [weak self] in
+            guard let self, self.player.rate > 0 else { return }
+            self.player.seek(to: back, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+    }
 
     // Las mismas comprobaciones de siempre: qué velocidades sabe hacer AVFoundation sin ayuda.
     func supportsNative(rate: Double) -> Bool {

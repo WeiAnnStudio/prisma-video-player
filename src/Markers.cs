@@ -18,7 +18,7 @@ namespace Prisma
         public long Frame;
         public string Name = "Nota", Note = "";
     }
-    public sealed class ReviewDocument
+    public sealed partial class ReviewDocument
     {
         public int Version = 1;
         public string MediaPath = "";

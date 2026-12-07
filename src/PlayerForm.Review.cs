@@ -27,6 +27,8 @@ namespace Prisma
             notesPanel.Add += AddMarker; notesPanel.Import += ImportMarkers; notesPanel.Export += ExportMarkers;
             notesPanel.Jump += delegate(ReviewMarker m) { PauseShuttle(); engine.Command("seek", P(m.Frame / review.Fps), "absolute+exact"); };
             notesPanel.Changed += SaveReview;
+            notesPanel.CurrentFrame = CurrentFrame;
+            notesPanel.Preview += delegate(long frame) { if (engine == null || review == null) return; PauseShuttle(); engine.Command("seek", P(frame / review.Fps), "absolute+exact"); };
             notesPanel.Cloud += EditCloudFolder; notesPanel.SendResolve += SendToResolve;
             ToolStripMenuItem notesMenu = new ToolStripMenuItem("Revisión");
             notesMenu.DropDownItems.Add(Item("Fotograma anterior    ←", delegate { StepFrame(-1); }));
@@ -34,7 +36,7 @@ namespace Prisma
             notesMenu.DropDownItems.Add(Item("Retroceder / acelerar    J", delegate { StartShuttle(-1, false); }));
             notesMenu.DropDownItems.Add(Item("Pausar    K", PauseShuttle));
             notesMenu.DropDownItems.Add(Item("Avanzar / acelerar    L", delegate { StartShuttle(1, false); }));
-            notesMenu.DropDownItems.Add(Item("Resumen sobre el vídeo    I", ToggleSummary));
+            notesMenu.DropDownItems.Add(Item("Resumen sobre el vídeo    Ctrl+Mayús+I", ToggleSummary));
             notesMenu.DropDownItems.Add(new ToolStripSeparator());
             notesMenu.DropDownItems.Add(Item("Añadir nota en este fotograma    M", AddMarker));
             notesMenu.DropDownItems.Add(Item("Mostrar notas    Ctrl+M", ToggleNotes));
@@ -75,14 +77,14 @@ namespace Prisma
         }
         private void ToggleNotes()
         {
-            notesShown = !notesShown; if (notesShown) queueShown = false; LayoutPlayer();
+            notesShown = !notesShown; if (notesShown) { queueShown = false; transcriptShown = false; } LayoutPlayer();
         }
         private void AddMarker()
         {
             if (review == null || engine == null) { Notice("Abre un vídeo para añadir notas.", false); return; }
-            PauseShuttle(); notesShown = true; queueShown = false; LayoutPlayer();
+            PauseShuttle(); notesShown = true; queueShown = false; transcriptShown = false; LayoutPlayer();
             long frame = CurrentFrame();
-            notesPanel.BeginEdit(new ReviewMarker { Frame = frame, Name = "Nota " + (review.Markers.Count + 1) });
+            notesPanel.BeginEdit(new ReviewMarker { Frame = frame, Name = review.DefaultNameAt(frame) });
         }
         private void SaveReview()
         {
@@ -139,7 +141,7 @@ namespace Prisma
                     int count = 0;
                     foreach (ReviewMarker marker in incoming.Markers)
                         if (!review.Markers.Any(m => m.Frame == marker.Frame && m.Name == marker.Name && m.Note == marker.Note)) { review.Markers.Add(marker); count++; }
-                    SaveReview(); notesPanel.RefreshMarkers(review); notesShown = true; queueShown = false; LayoutPlayer(); Notice(count + " notas importadas", false);
+                    review.RenumberDefaultNames(); SaveReview(); notesPanel.RefreshMarkers(review); notesShown = true; queueShown = false; transcriptShown = false; LayoutPlayer(); Notice(count + " notas importadas", false);
                 }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "No se pudieron importar las notas", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             }
@@ -148,6 +150,7 @@ namespace Prisma
         {
             if (engine == null || engine.Flag("idle-active")) return;
             PauseShuttle(); engine.Command(direction < 0 ? "frame-back-step" : "frame-step"); stopped = false;
+            ScrubAudio(direction);
         }
         private void PauseShuttle()
         {
@@ -201,7 +204,7 @@ namespace Prisma
         {
             if (engine == null || engine.Get("path").Length == 0) return;
             string hw = engine.Get("hwdec-current");
-            string summary = engine.Get("filename") + "\n" + engine.Get("video-format").ToUpperInvariant() + " · " + engine.VideoDepth() + " bits · " + engine.Get("width") + " × " + engine.Get("height") + "\n" + F(engine.Number("container-fps")) + " fps · " + engine.Get("video-params/primaries") + " · " + engine.Get("video-params/gamma") + "\n" + (hw == "no" || hw.Length == 0 ? "Decodificación: CPU" : "Decodificación: GPU / " + hw) + "\nI: ocultar   ·   Ctrl+I: información completa";
+            string summary = engine.Get("filename") + "\n" + engine.Get("video-format").ToUpperInvariant() + " · " + engine.VideoDepth() + " bits · " + engine.Get("width") + " × " + engine.Get("height") + "\n" + F(engine.Number("container-fps")) + " fps · " + engine.Get("video-params/primaries") + " · " + engine.Get("video-params/gamma") + "\n" + (hw == "no" || hw.Length == 0 ? "Decodificación: CPU" : "Decodificación: GPU / " + hw) + "\nCtrl+Mayús+I: ocultar   ·   Ctrl+I: información completa";
             engine.Command("show-text", summary, "3000");
         }
 

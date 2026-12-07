@@ -16,6 +16,8 @@ La versión 0.5 añade el tamaño de imagen ajustable (rueda del ratón, Ctrl + 
 
 La versión 0.6 reproduce AV1 en Mac con chip Apple: el motor de Apple lo usa si el chip lo decodifica (M3 o posterior) y, si no (M1 y M2), Prisma pasa solo a libmpv con dav1d, incluido en la app. Sube el mínimo a macOS 15 y arregla el clic en el código de tiempo en Mac, que ahora selecciona todo el código con un solo clic.
 
+La versión 0.7 está pensada para revisar sonido y encuadre y para encontrar lo que se dice. Muestra la forma de onda y un picómetro bajo el vídeo (W y P), y se oye el audio al avanzar fotograma a fotograma. Marca In y Out (I y O) para repetir un tramo en bucle, y dibuja guías de seguridad y de centro sobre la imagen (G). Transcribe el vídeo en el propio equipo (T) para buscar palabras y saltar a cada frase: en Windows con [whisper.cpp](https://github.com/ggml-org/whisper.cpp) y el modelo Whisper «small», que se descargan una sola vez y solo si lo aceptas; en Mac con el reconocimiento de voz de Apple, sin conexión. En las notas, el código de tiempo se puede editar o llevar al cabezal, se pasa a la nota anterior o siguiente sin cerrarla, el clic derecho las elimina y los títulos «Nota N» se renumeran solos. En el código de tiempo se pueden elegir cifras sueltas o parejas, mover el cabezal ya no pausa y un clic fuera de un cuadro de texto devuelve los atajos al reproductor.
+
 ## Descargar
 
 - **Windows 10 u 11 (64 bits):** [Descargar Prisma para Windows](https://github.com/WeiAnnStudio/prisma-video-player/releases/latest/download/Prisma-Windows.zip)
@@ -89,7 +91,9 @@ La importación del XML generado por las pruebas se verificó en DaVinci Resolve
 
 ## Seguridad y privacidad
 
-Prisma no se conecta a internet, no envía datos de uso y no contiene servidores ni telemetría. La única descarga ocurre al compilar: `build.ps1` obtiene libmpv de una URL fija y rechaza el archivo si su SHA-256 no coincide con el publicado. Además, comprueba la huella de `libmpv-2.dll` antes de copiarla.
+Prisma no envía datos de uso y no contiene servidores ni telemetría. Al compilar, `build.ps1` obtiene libmpv de una URL fija y rechaza el archivo si su SHA-256 no coincide con el publicado. Además, comprueba la huella de `libmpv-2.dll` antes de copiarla.
+
+La única conexión de Prisma para Windows ocurre al transcribir por primera vez, y solo si la persona lo acepta en un aviso: descarga whisper.cpp 1.9.0 (`whisper-bin-x64.zip`, de su página de versiones en GitHub) y el modelo `ggml-small.bin` (de Hugging Face). Comprueba el SHA-256 del zip, de cada programa que extrae y del modelo con las huellas fijadas en `src/Transcriber.cs`, y borra lo que no coincida. Vuelve a comprobar los programas antes de cada transcripción. El audio se transcribe en el equipo y no se envía a ningún sitio. En Mac la transcripción usa el reconocimiento de voz de Apple con `requiresOnDeviceRecognition`: si el Mac no puede hacerlo sin conexión, Prisma lo explica y no transcribe.
 
 En Mac, la compilación instala mpv y dylibbundler con Homebrew (GitHub Actions) y copia libmpv y sus librerías dentro de la app; no se descarga nada al usarla. Cada versión incluye `licencias/PROCEDENCIA-Mac.txt` con las versiones y licencias de esas librerías. La app lleva la firma local de siempre, con una excepción de macOS (`disable-library-validation`) necesaria para cargar esas librerías.
 

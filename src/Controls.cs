@@ -42,7 +42,7 @@ namespace Prisma
             }
         }
     }
-    internal enum Symbol { None, Folder, Notes, List, Info, Plus, Edit, Import, Export, Check, Close, Play, Pause, Stop, Previous, Next, FrameBack, FrameNext, Volume, Muted, Fullscreen }
+    internal enum Symbol { None, Folder, Notes, List, Info, Plus, Edit, Import, Export, Check, Close, Play, Pause, Stop, Previous, Next, FrameBack, FrameNext, Volume, Muted, Fullscreen, Transcript }
     internal static class Icons
     {
         public static void Draw(Graphics g, Symbol icon, RectangleF rect, Color color)
@@ -59,6 +59,7 @@ namespace Prisma
                     case Symbol.List: for (int y=6;y<=18;y+=6) { g.FillEllipse(b,3,y-1,2,2); g.DrawLine(p,9,y,21,y); } break;
                     case Symbol.Info: g.DrawEllipse(p,3,3,18,18); g.DrawLine(p,12,11,12,17); g.FillEllipse(b,11,6,2,2); break;
                     case Symbol.Plus: g.DrawLine(p,5,12,19,12); g.DrawLine(p,12,5,12,19); break;
+                    case Symbol.Transcript: g.DrawLine(p,4,5,14,5); g.DrawLine(p,9,5,9,15); g.DrawLine(p,15,10,20,10); g.DrawLine(p,15,14,20,14); g.DrawLine(p,4,19,20,19); break;
                     case Symbol.Edit: g.DrawLines(p,new PointF[]{new PointF(4,20),new PointF(6,14),new PointF(17,3),new PointF(21,7),new PointF(10,18),new PointF(4,20)}); g.DrawLine(p,14,6,18,10); break;
                     case Symbol.Import: case Symbol.Export:
                         g.DrawLines(p,new PointF[]{new PointF(4,16),new PointF(4,21),new PointF(20,21),new PointF(20,16)});
@@ -116,7 +117,7 @@ namespace Prisma
             FlatAppearance.MouseOverBackColor = accent ? Color.FromArgb(148, 241, 205) : Theme.Hover;
             FlatAppearance.MouseDownBackColor = Theme.Border;
             Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 9.5f);
+            Font = Typography.Ui(9.5f);
             UseVisualStyleBackColor = false;
         }
         protected override void OnMouseEnter(EventArgs e) { hovered=true; Invalidate(); base.OnMouseEnter(e); }
@@ -158,6 +159,8 @@ namespace Prisma
         // While the mouse drags the bar: the position under it, so the image and the timecode follow.
         public event Action<double> Scrub;
         public double[] Markers = new double[0];
+        // Tramo In / Out (fracciones de la duración; -1 si no hay), sombreado sobre la barra.
+        public double InPoint = -1, OutPoint = -1;
         public double Fraction { get { return fraction; } set { fraction = Math.Max(0, Math.Min(1, value)); Invalidate(); } }
         public SeekBar()
         {
@@ -170,6 +173,12 @@ namespace Prisma
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             float s=e.Graphics.DpiX/96f, inset=8*s;
             using (Pen rail = new Pen(Theme.Border, 3*s) { StartCap=LineCap.Round, EndCap=LineCap.Round }) e.Graphics.DrawLine(rail, inset, y, Math.Max(inset,Width-inset), y);
+            if (InPoint >= 0 || OutPoint >= 0)
+            {
+                float a = inset + (float)Math.Max(0, InPoint) * (Width - 2*inset), b = inset + (float)(OutPoint >= 0 ? OutPoint : 1) * (Width - 2*inset);
+                using (Brush loop = new SolidBrush(Color.FromArgb(70, 128, 224, 193))) e.Graphics.FillRectangle(loop, a, y - 7*s, Math.Max(1, b - a), 14*s);
+                using (Pen edge = new Pen(Theme.Accent, 1.5f*s)) { if (InPoint >= 0) e.Graphics.DrawLine(edge, a, y - 8*s, a, y + 8*s); if (OutPoint >= 0) e.Graphics.DrawLine(edge, b, y - 8*s, b, y + 8*s); }
+            }
             float x = inset + (float)fraction * Math.Max(0,Width - 2*inset);
             using (Pen fill = new Pen(Enabled ? Theme.Accent : Theme.Muted, 3*s) { StartCap=LineCap.Round, EndCap=LineCap.Round }) e.Graphics.DrawLine(fill, inset, y, x, y);
             if (Enabled) using (Brush b = new SolidBrush(Theme.Accent)) e.Graphics.FillEllipse(b, x - 4*s, y - 4*s, 8*s, 8*s);
@@ -201,24 +210,22 @@ namespace Prisma
         {
             base.OnPaint(e);
             if (!Empty) return;
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            float s = g.DpiX / 96f, cx = Width / 2f, cy = Height / 2f - 62 * s;
-            using (Pen ring = new Pen(Color.FromArgb(25, 32, 34), 1))
+            Graphics g = e.Graphics;
+            float s = g.DpiX / 96f;
+            float scale = Math.Min(s, Height / 178f);
+            float cx = Width / 2f, cy = Height / 2f;
+            float markSize = 84 * scale;
+            BrandMark.Draw(g, new RectangleF(cx - markSize / 2, cy - 84 * scale, markSize, markSize));
+
+            const TextFormatFlags centered = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+                | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            using (Font title = Typography.Display(30 * scale / s))
+            using (Font hint = Typography.Ui(10.5f * scale / s))
             {
-                g.DrawEllipse(ring, cx - 62 * s, cy - 62 * s, 124 * s, 124 * s);
-                g.DrawEllipse(ring, cx - 85 * s, cy - 85 * s, 170 * s, 170 * s);
-            }
-            Theme.Box(g,new RectangleF(cx-35*s,cy-35*s,70*s,70*s),18*s,Theme.AccentSoft,Color.FromArgb(46,80,69));
-            Icons.Draw(g,Symbol.Play,new RectangleF(cx-18*s,cy-20*s,40*s,40*s),Theme.Accent);
-            using (Font title = new Font("Segoe UI", Width < 500*s ? 15 : 20, FontStyle.Regular))
-            using (Font body = new Font("Segoe UI", 10))
-            using (Brush ink = new SolidBrush(Theme.Ink))
-            using (Brush muted = new SolidBrush(Theme.Muted))
-            using (StringFormat center = new StringFormat { Alignment = StringAlignment.Center })
-            {
-                g.DrawString("Cada fotograma cuenta.", title, ink, new PointF(cx, cy + 97 * s), center);
-                g.DrawString("Arrastra tu vídeo aquí para empezar", body, muted, new PointF(cx, cy + 138 * s), center);
-                using(Font small=new Font("Segoe UI",8.5f)) g.DrawString("H.265 / HEVC   ·   ProRes   ·   H.264   ·   10 bits", small, muted, new PointF(cx, cy + 180 * s), center);
+                var nameBounds = new Rectangle(0, (int)(cy + 7 * scale), Width, (int)(46 * scale));
+                var hintBounds = new Rectangle(0, (int)(cy + 54 * scale), Width, (int)(25 * scale));
+                TextRenderer.DrawText(g, "Prisma", title, nameBounds, Theme.Ink, centered);
+                TextRenderer.DrawText(g, "Arrastra un vídeo para empezar", hint, hintBounds, Theme.Muted, centered);
             }
         }
     }

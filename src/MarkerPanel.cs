@@ -10,13 +10,18 @@ namespace Prisma
     internal sealed class MarkerPanel : UserControl
     {
         private readonly ListBox list = new ListBox();
-        private readonly Label heading = Label("Notas de revisión", 14, Theme.Ink), at = Label("", 10, Theme.Accent);
+        private readonly Label heading = Label("Notas de revisión", 14, Theme.Ink);
         private readonly Label subtitle = Label("Ideas y ajustes, fotograma a fotograma.", 9, Theme.Muted);
         private readonly Label count = Label("0", 10, Theme.Accent), section = Label("MARCADORES", 8, Theme.Muted);
         private readonly Label hint = Label("Doble clic en una nota para ir al fotograma", 8, Theme.Muted);
         private readonly Label empty = Label("", 10, Theme.Muted);
         private readonly Panel editor = new Panel(), editorScroll = new Panel(), fields = new Panel();
         private readonly Label editorHeading = Label("Nueva nota", 14, Theme.Ink), frame = Label("", 9, Theme.Muted);
+        // El código de tiempo de la nota se puede escribir (00:00:03:10, +10, -1:00...) o llevar al cabezal.
+        private readonly SurfacePanel codeBox = new SurfacePanel();
+        private readonly TextBox code = new TextBox();
+        private readonly FlatButton moveHere = new FlatButton("Al cabezal", "Llevar la nota al fotograma donde está el reproductor", false);
+        private readonly FlatButton previousNote = new FlatButton("‹", "Nota anterior (Alt+↑)", false), nextNote = new FlatButton("›", "Nota siguiente (Alt+↓)", false);
         private readonly Label titleLabel = Label("TÍTULO", 8, Theme.Muted), noteLabel = Label("COMENTARIO", 8, Theme.Muted);
         private readonly Label saveHint = Label("Ctrl + Intro para guardar · Esc para cancelar", 8, Theme.Muted);
         private readonly SurfacePanel titleBox = new SurfacePanel(), noteBox = new SurfacePanel();
@@ -27,26 +32,31 @@ namespace Prisma
         private readonly FlatButton edit = new FlatButton("Editar", "Editar nota seleccionada", false);
         private readonly FlatButton import = new FlatButton("Importar", "Importar marcadores", false), export = new FlatButton("Exportar", "Exportar marcadores", false);
         private readonly FlatButton cloud = new FlatButton("Carpeta de Drive", "Carpeta de Google Drive sincronizada para las notas de este vídeo", false), resolve = new FlatButton("Enviar a Resolve", "Enviar las notas a la línea de tiempo abierta en DaVinci Resolve", false);
-        private readonly Font codeFont = new Font("Consolas", 9.5f), nameFont = new Font("Segoe UI Semibold", 10), bodyFont = new Font("Segoe UI", 9.5f);
+        private readonly Font codeFont = Typography.Mono(9.5f), nameFont = Typography.Heading(10), bodyFont = Typography.Ui(9.5f);
         private ReviewDocument document;
         private ReviewMarker pending;
+        private long pendingFrame;
         private float scale = 1;
         private bool editing;
         public bool Editing { get { return editing; } }
         public event Action Add, Import, Export, Cloud, SendResolve;
         public event Action<ReviewMarker> Jump;
+        // El editor cambió el fotograma de la nota: el reproductor va ahí para verlo.
+        public event Action<long> Preview;
+        // Fotograma donde está el reproductor, para «Al cabezal».
+        public Func<long> CurrentFrame;
         public event Action Changed;
         // Timecode where the player is now, for "+ TC actual" (Ctrl+T) in the editor.
         public Func<string> CurrentTimecode;
         private static Label Label(string text, float size, Color color)
         {
-            return new Label { Text=text, Font=new Font("Segoe UI",size), ForeColor=color, BackColor=Color.Transparent, AutoEllipsis=true, TextAlign=ContentAlignment.MiddleLeft };
+            return new Label { Text=text, Font=Typography.Ui(size), ForeColor=color, BackColor=Color.Transparent, AutoEllipsis=true, TextAlign=ContentAlignment.MiddleLeft };
         }
         private int S(int n) { return (int)Math.Round(n*scale); }
         public MarkerPanel()
         {
             AutoScaleMode=AutoScaleMode.None; DoubleBuffered=true; BackColor=Theme.Panel; ForeColor=Theme.Ink;
-            heading.Font=new Font("Segoe UI Semibold",14); editorHeading.Font=new Font("Segoe UI Semibold",14);
+            heading.Font=Typography.Heading(14); editorHeading.Font=Typography.Heading(14);
             count.TextAlign=ContentAlignment.MiddleCenter; count.BackColor=Theme.AccentSoft;
             add.Icon=Symbol.Plus; edit.Icon=Symbol.Edit; import.Icon=Symbol.Import; export.Icon=Symbol.Export;
             import.Outlined=export.Outlined=cloud.Outlined=resolve.Outlined=true; save.Icon=Symbol.Check; cloud.Icon=Symbol.Folder; resolve.Icon=Symbol.Export;
@@ -65,21 +75,28 @@ namespace Prisma
             list.DoubleClick += delegate { if(Selected!=null && Jump!=null) Jump(Selected); };
             list.KeyDown += delegate(object sender, KeyEventArgs e) { if(e.KeyCode==Keys.Enter && Selected!=null && Jump!=null) { Jump(Selected); e.Handled=true; } };
             list.MouseDown += delegate(object sender, MouseEventArgs e) { if(e.Button==MouseButtons.Right) list.SelectedIndex=list.IndexFromPoint(e.Location); };
-            ContextMenuStrip context=new ContextMenuStrip { Renderer=new DarkRenderer() };
+            ContextMenuStrip context=new ContextMenuStrip { Renderer=new DarkRenderer(), Font = Typography.Ui(9) };
             context.Items.Add("Ir al fotograma",null,delegate { if(Selected!=null && Jump!=null) Jump(Selected); });
             context.Items.Add("Editar nota",null,delegate { if(Selected!=null) BeginEdit(Selected); });
             context.Items.Add(new ToolStripSeparator());
-            context.Items.Add("Eliminar nota",null,delegate { if(Selected!=null) { document.Markers.Remove(Selected); if(Changed!=null) Changed(); RefreshMarkers(document); } });
+            context.Items.Add("Eliminar nota",null,delegate { DeleteSelected(); });
             list.ContextMenuStrip=context;
             empty.TextAlign=ContentAlignment.MiddleCenter;
             editor.BackColor=Theme.Panel; editor.Visible=false; editorScroll.AutoScroll=true;
-            at.Font=new Font("Consolas",11); at.BackColor=Theme.AccentSoft; at.TextAlign=ContentAlignment.MiddleCenter;
+            code.Font=Typography.Mono(11); code.BackColor=Theme.AccentSoft; code.ForeColor=Theme.Accent; code.BorderStyle=BorderStyle.None; code.TextAlign=HorizontalAlignment.Center;
+            code.AccessibleName="Código de tiempo de la nota"; code.MaxLength=16; codeBox.BackColor=Theme.AccentSoft; codeBox.Controls.Add(code);
+            code.Enter += delegate { codeBox.Highlight=true; codeBox.Invalidate(); BeginInvoke(new MethodInvoker(code.SelectAll)); };
+            code.Leave += delegate { codeBox.Highlight=false; codeBox.Invalidate(); ApplyCode(); };
+            code.KeyDown += delegate(object sender, KeyEventArgs e) { if(e.KeyCode==Keys.Enter) { ApplyCode(); code.SelectAll(); e.Handled=e.SuppressKeyPress=true; } };
+            moveHere.Outlined=true; moveHere.TabStop=false; moveHere.Click += delegate { if(CurrentFrame!=null) SetPendingFrame(CurrentFrame(),false); };
+            previousNote.Outlined=nextNote.Outlined=true; previousNote.TabStop=nextNote.TabStop=false;
+            previousNote.Click += delegate { OpenNeighbor(-1); }; nextNote.Click += delegate { OpenNeighbor(1); };
             ConfigureInput(title,"Título de la nota",false,300); ConfigureInput(note,"Texto de la nota",true,20000);
             titleBox.Controls.Add(title); noteBox.Controls.Add(note);
             title.Enter += delegate { titleBox.Highlight=true; titleBox.Invalidate(); }; title.Leave += delegate { titleBox.Highlight=false; titleBox.Invalidate(); };
             note.Enter += delegate { noteBox.Highlight=true; noteBox.Invalidate(); }; note.Leave += delegate { noteBox.Highlight=false; noteBox.Invalidate(); };
-            fields.Controls.AddRange(new Control[]{at,frame,titleLabel,titleBox,noteLabel,insertCode,noteBox}); editorScroll.Controls.Add(fields);
-            editor.Controls.AddRange(new Control[]{editorHeading,editorScroll,saveHint,save,cancel});
+            fields.Controls.AddRange(new Control[]{codeBox,moveHere,frame,titleLabel,titleBox,noteLabel,insertCode,noteBox}); editorScroll.Controls.Add(fields);
+            editor.Controls.AddRange(new Control[]{editorHeading,previousNote,nextNote,editorScroll,saveHint,save,cancel});
             save.Click += delegate { SaveEdit(); }; cancel.Click += delegate { CancelEdit(); };
             insertCode.Outlined=true; insertCode.TabStop=false; insertCode.Click += delegate { InsertTimecode(); };
             Controls.AddRange(new Control[]{heading,subtitle,count,add,section,edit,list,empty,hint,cloud,resolve,import,export,editor});
@@ -89,7 +106,7 @@ namespace Prisma
         private void ConfigureInput(TextBox input,string accessible,bool multiline,int max)
         {
             input.BackColor=Theme.Background; input.ForeColor=Theme.Ink; input.BorderStyle=BorderStyle.None;
-            input.Font=new Font("Segoe UI",10); input.AccessibleName=accessible; input.MaxLength=max; input.Multiline=multiline;
+            input.Font=Typography.Ui(10); input.AccessibleName=accessible; input.MaxLength=max; input.Multiline=multiline;
             input.AcceptsReturn=multiline; input.ScrollBars=multiline ? ScrollBars.Vertical : ScrollBars.None;
         }
         public void SetCloud(string service)
@@ -116,11 +133,13 @@ namespace Prisma
             int half=(w-S(10))/2; import.SetBounds(pad,h-S(46),half,S(34)); export.SetBounds(pad+half+S(10),h-S(46),w-half-S(10),S(34));
             cloud.SetBounds(pad,h-S(90),half,S(34)); resolve.SetBounds(pad+half+S(10),h-S(90),w-half-S(10),S(34));
             editor.Bounds=ClientRectangle;
-            editorHeading.SetBounds(pad,S(16),w,S(34));
+            editorHeading.SetBounds(pad,S(16),Math.Max(1,w-S(84)),S(34));
+            previousNote.SetBounds(pad+w-S(78),S(18),S(36),S(30)); nextNote.SetBounds(pad+w-S(36),S(18),S(36),S(30));
             editorScroll.SetBounds(pad,S(60),w,Math.Max(S(40),h-S(146)));
             int fieldWidth=Math.Max(S(180),w-SystemInformation.VerticalScrollBarWidth);
             fields.SetBounds(0,0,fieldWidth,Math.Max(S(300),editorScroll.Height));
-            at.SetBounds(0,0,S(134),S(34)); frame.SetBounds(S(146),0,Math.Max(1,fieldWidth-S(146)),S(34));
+            codeBox.SetBounds(0,0,S(134),S(34)); code.SetBounds(S(8),S(7),S(118),S(22));
+            moveHere.SetBounds(S(142),S(2),S(96),S(30)); frame.SetBounds(S(246),0,Math.Max(1,fieldWidth-S(246)),S(34));
             titleLabel.SetBounds(0,S(53),fieldWidth,S(20)); titleBox.SetBounds(0,S(79),fieldWidth,S(40));
             title.SetBounds(S(12),S(10),Math.Max(1,fieldWidth-S(24)),S(22));
             noteLabel.SetBounds(0,S(137),Math.Max(1,fieldWidth-S(112)),S(20)); insertCode.SetBounds(Math.Max(0,fieldWidth-S(104)),S(130),S(104),S(28)); noteBox.SetBounds(0,S(163),fieldWidth,Math.Max(S(130),fields.Height-S(170)));
@@ -169,7 +188,7 @@ namespace Prisma
             if(document==null || marker==null) return;
             if(Editing) SaveEdit();
             pending=marker; editorHeading.Text=document.Markers.Contains(marker) ? "Editar nota" : "Nueva nota";
-            at.Text=document.Timecode(marker.Frame); frame.Text="Fotograma "+marker.Frame;
+            SetPendingFrame(marker.Frame,true);
             title.Text=marker.Name; note.Text=marker.Note; note.SelectionStart=note.TextLength; editorScroll.AutoScrollPosition=Point.Empty;
             SetEditing(true); FocusNoteText();
         }
@@ -177,8 +196,10 @@ namespace Prisma
         {
             if(pending==null || document==null) return;
             string id=pending.Id;
-            pending.Name=string.IsNullOrWhiteSpace(title.Text) ? "Nota" : title.Text.Trim(); pending.Note=note.Text;
+            ApplyCode();
+            pending.Name=string.IsNullOrWhiteSpace(title.Text) ? "Nota" : title.Text.Trim(); pending.Note=note.Text; pending.Frame=pendingFrame;
             if(!document.Markers.Contains(pending)) document.Markers.Add(pending);
+            document.RenumberDefaultNames();
             pending=null; SetEditing(false);
             if(Changed!=null) Changed(); RefreshMarkers(document);
             for(int i=0;i<list.Items.Count;i++) if(((ReviewMarker)list.Items[i]).Id==id) list.SelectedIndex=i;
@@ -189,8 +210,67 @@ namespace Prisma
             if(Editing && keys==(Keys.Control|Keys.Enter)) { SaveEdit(); return true; }
             if(Editing && keys==Keys.Escape) { CancelEdit(); return true; }
             if(Editing && keys==(Keys.Control|Keys.T)) { InsertTimecode(); return true; }
+            if(Editing && keys==(Keys.Alt|Keys.Up)) { OpenNeighbor(-1); return true; }
+            if(Editing && keys==(Keys.Alt|Keys.Down)) { OpenNeighbor(1); return true; }
             return base.ProcessCmdKey(ref msg,keys);
         }
+        // Fotograma de la nota en edición: lo que se ve en el editor; se guarda al guardar la nota.
+        private void SetPendingFrame(long value,bool quiet)
+        {
+            if(document==null) return;
+            pendingFrame=document.ClampFrame(value);
+            code.Text=document.Timecode(pendingFrame); frame.Text="Fotograma "+pendingFrame;
+            UpdateNeighbors();
+            if(!quiet && Preview!=null) Preview(pendingFrame);
+        }
+
+        // Lee el código escrito en el editor; si no es válido, vuelve al que tenía.
+        private void ApplyCode()
+        {
+            if(pending==null || document==null) return;
+            long value;
+            string text=code.Text.Trim();
+            if(text==document.Timecode(pendingFrame)) return;
+            if(text.Length>0 && document.TryParseTimecode(text,pendingFrame,out value)) SetPendingFrame(value,false);
+            else code.Text=document.Timecode(pendingFrame);
+        }
+
+        private void UpdateNeighbors()
+        {
+            previousNote.Enabled=Neighbor(-1)!=null; nextNote.Enabled=Neighbor(1)!=null;
+        }
+
+        // La nota anterior o siguiente a la que se edita (también si aún es nueva y no está en la lista).
+        private ReviewMarker Neighbor(int direction)
+        {
+            if(document==null || pending==null) return null;
+            if(document.Markers.Contains(pending)) return document.Neighbor(pending,direction);
+            ReviewMarker best=null;
+            foreach(ReviewMarker m in document.Ordered())
+            {
+                if(direction>0 && m.Frame>pendingFrame) return m;
+                if(direction<0 && m.Frame<=pendingFrame) best=m;
+            }
+            return best;
+        }
+
+        // Guarda la nota abierta y abre la anterior o la siguiente; el reproductor va a ella.
+        public void OpenNeighbor(int direction)
+        {
+            ReviewMarker target=Neighbor(direction);
+            if(target==null) return;
+            SaveEdit();
+            if(Jump!=null) Jump(target);
+            BeginEdit(target);
+        }
+
+        private void DeleteSelected()
+        {
+            if(Selected==null || document==null) return;
+            document.Markers.Remove(Selected); document.RenumberDefaultNames();
+            if(Changed!=null) Changed(); RefreshMarkers(document);
+        }
+
         // Writes the player's current timecode where the cursor was in the comment (at the end
         // if the comment was never clicked), so a note can say "move this cut to 00:00:03:10".
         private void InsertTimecode()

@@ -52,7 +52,9 @@ namespace Prisma
             return Encoding.UTF8.GetString(bytes);
         }
 
-        public MpvEngine(IntPtr videoWindow, string basePath, bool hardware, string colorMode, bool headless)
+        // headless: motor sin ventana ni imagen, para los trabajos de audio (la ráfaga de sonido al avanzar
+        // fotograma a fotograma o volcar el audio a un WAV). extra: sus opciones propias (ao, audio-samplerate...).
+        public MpvEngine(IntPtr videoWindow, string basePath, bool hardware, string colorMode, bool headless, IDictionary<string, string> extra = null)
         {
             handle = mpv_create();
             if (handle == IntPtr.Zero) throw new InvalidOperationException("No se pudo crear el motor de vídeo.");
@@ -93,7 +95,10 @@ namespace Prisma
                 if (headless)
                 {
                     Option("vo", "null");
+                    Option("vid", "no");
+                    Option("sid", "no");
                     Option("ao", "null");
+                    if (extra != null) foreach (KeyValuePair<string, string> pair in extra) Option(pair.Key, pair.Value);
                 }
                 else
                 {

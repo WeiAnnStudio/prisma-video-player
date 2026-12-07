@@ -6,7 +6,7 @@
 # System Settings > Privacy & Security > "Open Anyway".
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${PRISMA_VERSION:-0.6.1}"
+VERSION="${PRISMA_VERSION:-0.7.0}"
 # Universal (chip Apple + Intel) necesita Xcode completo; con solo las herramientas de línea de
 # comandos se puede compilar para chip Apple con PRISMA_ARQUITECTURAS=arm64.
 ARCHS=""; for a in ${PRISMA_ARQUITECTURAS:-arm64 x86_64}; do ARCHS="$ARCHS --arch $a"; done
@@ -60,6 +60,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Prisma transcribe el audio del vídeo en este Mac, sin conexión, para que puedas buscar y saltar por lo que se dice.</string>
   <key>NSHumanReadableCopyright</key><string>GPL-3.0-o-posterior</string>
   <key>CFBundleDocumentTypes</key>
   <array>

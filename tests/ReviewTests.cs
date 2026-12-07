@@ -110,7 +110,9 @@ internal static class ReviewTests
                 Key(form, Keys.J); Check(Wait(delegate { return engine.Number("time-pos") < 1.6; }, 5000), "J revisa el vídeo hacia atrás");
                 Key(form, Keys.K); double pausedAt = engine.Number("time-pos"); Wait(delegate { return false; }, 250); Check(Math.Abs(engine.Number("time-pos") - pausedAt) < .12 && engine.Flag("pause"), "K detiene el retroceso");
                 Key(form, Keys.L); Key(form, Keys.L); Check(Math.Abs(engine.Number("speed") - 2) < .01 && !engine.Flag("pause"), "L dos veces reproduce a 2×"); Key(form, Keys.K);
-                Key(form, Keys.I); Check((bool)Field(form, "summaryShown"), "I activa el resumen superpuesto"); Key(form, Keys.I); Check(!(bool)Field(form, "summaryShown"), "I vuelve a ocultar el resumen");
+                Keys summaryShortcut = Keys.Control | Keys.Shift | Keys.I;
+                Key(form, summaryShortcut); Check((bool)Field(form, "summaryShown"), "Ctrl+Mayús+I activa el resumen superpuesto");
+                Key(form, summaryShortcut); Check(!(bool)Field(form, "summaryShown"), "Ctrl+Mayús+I vuelve a ocultar el resumen");
                 Key(form, Keys.M); MarkerPanel panel = (MarkerPanel)Field(form, "notesPanel"); Check(panel.Editing, "M abre el editor de una nota");
                 ((TextBox)Field(panel, "title")).Text = "Nota desde la interfaz"; ((TextBox)Field(panel, "note")).Text = "Revisar este fotograma. ñ & < >";
                 panel.Hide(); Check(panel.Editing, "Ocultar el panel conserva la edición pendiente"); panel.CommitEdit(); panel.Show();

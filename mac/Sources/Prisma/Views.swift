@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #if canImport(AppKit)
 import AppKit
+import AVFoundation
 import AVKit
 
 // Window content. It owns the keyboard (J/K/L, arrows, M...) and accepts dropped videos.
@@ -56,6 +57,9 @@ final class VideoView: AVPlayerView {
 // (mouse wheel, pinch, ⌘+ / ⌘−, the zoom button) and moved by dragging when it is larger.
 final class VideoStage: NSView {
     private(set) var video: NSView
+    private let guides = GuidesView()
+    /// Guías de seguridad y centro sobre la imagen (G).
+    var guidesShown = false { didSet { layoutVideo() } }
     var onClick: (() -> Void)?
     var onDoubleClick: (() -> Void)?
     var onZoomChanged: ((String) -> Void)?
@@ -76,6 +80,8 @@ final class VideoStage: NSView {
         layer?.masksToBounds = true
         layer?.backgroundColor = Theme.video.cgColor
         addSubview(video)
+        guides.isHidden = true
+        addSubview(guides)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -84,7 +90,7 @@ final class VideoStage: NSView {
         guard view !== video else { return }
         video.removeFromSuperview()
         video = view
-        addSubview(view)
+        addSubview(view, positioned: .below, relativeTo: guides)
         layoutVideo()
     }
 
@@ -116,6 +122,9 @@ final class VideoStage: NSView {
             pan = CGPoint(x: min(mx, max(-mx, pan.x)), y: min(my, max(-my, pan.y)))
             video.frame = NSRect(x: bounds.midX - size.width / 2 + pan.x, y: bounds.midY - size.height / 2 + pan.y, width: size.width, height: size.height)
         }
+        // La imagen ocupa dentro de la vista lo que permite su proporción (con bandas si no encaja).
+        guides.isHidden = !guidesShown || !hasVideo
+        if !guides.isHidden { guides.frame = AVMakeRect(aspectRatio: naturalSize, insideRect: video.frame); guides.needsDisplay = true }
         window?.invalidateCursorRects(for: self)
         onZoomChanged?(label)
     }
@@ -195,6 +204,9 @@ final class VideoStage: NSView {
 final class SeekBar: NSView {
     var progress: Double = 0 { didSet { needsDisplay = true } }
     var markers: [Double] = [] { didSet { needsDisplay = true } }
+    /// Tramo In / Out (fracciones de la duración), sombreado sobre la barra.
+    var inPoint: Double? { didSet { needsDisplay = true } }
+    var outPoint: Double? { didSet { needsDisplay = true } }
     var onSeek: ((Double, Bool) -> Void)?   // fraction, final (mouse up)
     var enabled = false { didSet { needsDisplay = true } }
     private(set) var dragging = false
@@ -206,6 +218,13 @@ final class SeekBar: NSView {
         let track = NSRect(x: 0, y: bounds.midY - 2, width: bounds.width, height: 4)
         Theme.border.setFill(); NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
         guard enabled else { return }
+        if inPoint != nil || outPoint != nil {
+            let a = CGFloat(max(0, inPoint ?? 0)) * bounds.width, b = CGFloat(outPoint ?? 1) * bounds.width
+            AudioStripView.loop.setFill(); NSRect(x: a, y: bounds.midY - 7, width: max(1, b - a), height: 14).fill()
+            Theme.accent.setFill()
+            if inPoint != nil { NSRect(x: a - 0.75, y: bounds.midY - 8, width: 1.5, height: 16).fill() }
+            if outPoint != nil { NSRect(x: b - 0.75, y: bounds.midY - 8, width: 1.5, height: 16).fill() }
+        }
         let x = CGFloat(min(1, max(0, progress))) * bounds.width
         Theme.accent.setFill(); NSBezierPath(roundedRect: NSRect(x: 0, y: track.minY, width: x, height: 4), xRadius: 2, yRadius: 2).fill()
         Theme.marker.setFill()

@@ -12,6 +12,8 @@ namespace Prisma
         public int Volume = 80;
         public bool Hardware = true;
         public string ColorMode = "auto";
+        // Ver: forma de onda, picómetro, guías de seguridad y audio al avanzar fotograma a fotograma.
+        public bool ShowWaveform = true, ShowMeter = true, ShowGuides = false, ScrubAudio = true;
         public List<string> Recent = new List<string>();
         public static Settings Load(string path)
         {

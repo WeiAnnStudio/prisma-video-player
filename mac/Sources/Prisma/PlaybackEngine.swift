@@ -34,5 +34,7 @@ protocol PlaybackEngine: AnyObject {
     func step(_ direction: Int)
     /// ¿Puede el motor reproducir a esa velocidad por sí solo? Si no, Prisma lo simula con saltos exactos.
     func supportsNative(rate: Double) -> Bool
+    /// Repite el tramo entre start y end (segundos) mientras se reproduce hacia delante. nil: sin bucle.
+    func setLoop(start: Double?, end: Double?)
 }
 #endif

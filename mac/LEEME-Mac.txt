@@ -1,4 +1,4 @@
-PRISMA 0.6 PARA MAC — REPRODUCTOR Y REVISOR DE VÍDEO
+PRISMA 0.7 PARA MAC — REPRODUCTOR Y REVISOR DE VÍDEO
 
 Prisma reproduce vídeo y permite revisar fotograma a fotograma con notas de código de tiempo.
 Las notas son las mismas que en Prisma para Windows: un Mac y un PC pueden intercambiarlas.
@@ -27,11 +27,15 @@ código de tiempo. Los Mac con procesador Intel no pueden reproducir AV1 y Prism
 AV1 la imagen se muestra en 8 bits por color, aunque el vídeo de 10 bits se decodifica entero.
 
 ATAJOS
-Espacio  reproducir / pausar          ← / →  fotograma anterior / siguiente
+Espacio  reproducir / pausar          ← / →  fotograma anterior / siguiente (con su audio)
 J / K / L  atrás / pausa / adelante (repite J o L para acelerar hasta 16×)
 ⇧J / ⇧L  media velocidad              ⇧← / ⇧→  5 segundos atrás / adelante
 M  añadir nota en este fotograma      N  mostrar notas
-I  resumen sobre el vídeo             ⌘I  información completa
+I / O  entrada / salida: bucle        ⇧I / ⇧O  ir a ellas    ⌥X  quitarlas
+W  forma de onda    P  picómetro      G  guías de seguridad y centro
+T  transcripción    ⌘F  buscar en ella
+⇧⌘I  resumen sobre el vídeo           ⌘I  información completa
+⌥⌘↑ / ⌥⌘↓  con una nota abierta: guardarla y abrir la anterior / siguiente
 F  pantalla completa                  ⇧⌘R  enviar notas a DaVinci Resolve
 ⌘+ / ⌘−  acercar / alejar la imagen    ⌘0  ajustar   ⌘1  100 % (píxel a píxel)
 ⌘G  ir a un código de tiempo          ⇧⌘C  copiar el código de tiempo
@@ -42,14 +46,39 @@ pellizco en el trackpad sobre el vídeo: acercar / alejar. Con la imagen ampliad
 desplázate con dos dedos para moverla. El botón de tamaño muestra el valor y ofrece 50 % a 400 %.
 
 CÓDIGO DE TIEMPO
-Un clic en el código de tiempo del reproductor abre una cajita con el código actual en gris: escribe
-+200, -30 u otro código y pulsa ↩ para ir (Esc cancela); ⇧⌘C lo copia. Vale 00:00:03:10,
+Un clic en el código de tiempo del reproductor abre una cajita con el código actual seleccionado:
+escribe +200, -30 u otro código y pulsa ↩ para ir (Esc cancela); ⇧⌘C lo copia. Con el ratón
+puedes elegir cifras sueltas o grupos, y con doble clic una pareja. Vale 00:00:03:10,
 3:10 (segundos:fotogramas), 310 (cifras desde la derecha: +200 son 2 segundos) o +10 / -1:00.
 Al escribir una nota, «+ TC actual» o ⌘T inserta el código de tiempo donde está el reproductor.
 
 NOTAS DE REVISIÓN
 Pulsa M sobre un fotograma, escribe la nota y guarda con ⌘↩. Clic en una nota: ir a su fotograma.
-Doble clic: editarla. Las notas se guardan solas, por vídeo, en tu Mac.
+Doble clic: editarla. Clic derecho: ir, editar o eliminar. Las notas se guardan solas, por vídeo, en tu Mac.
+En el editor puedes escribir otro código de tiempo para la nota (00:00:03:10, +10, -1:00) o pulsar
+«Al cabezal» para llevarla al fotograma del reproductor. Las notas con el título propuesto
+(«Nota 3») se renumeran solas según su orden en el vídeo.
+Mientras escribes, las letras son texto; haz clic fuera del cuadro para volver a usar los atajos
+del reproductor sin cerrar la nota.
+
+AUDIO, BUCLE Y GUÍAS
+Bajo el vídeo, la forma de onda (canal izquierdo arriba, derecho abajo) con las notas, el tramo
+In/Out y el cabezal; clic o arrastrar sobre ella mueve el cabezal. A su derecha, el picómetro:
+nivel de pico de cada canal en dBFS (verde, amarillo desde -18, rojo desde -6). Mide el audio del
+archivo, no el volumen de tus altavoces. Al abrir un vídeo se analiza su audio en unos segundos.
+Al avanzar fotograma a fotograma se oye el audio de ese fotograma (Reproducción > se puede quitar).
+I y O marcan entrada y salida: con las dos, el tramo se repite en bucle. ⌥X lo quita.
+Mover el cabezal (barra, código de tiempo, ⇧←/→) no pausa: si se estaba reproduciendo, sigue.
+G muestra la zona de acción (93 %), la de títulos (90 %) y una cruz en el centro; siguen el zoom.
+
+TRANSCRIPCIÓN
+Pulsa T (o el botón Texto) y «Transcribir vídeo». Lo hace el reconocimiento de voz de Apple dentro
+de este Mac, sin conexión: el audio no sale del Mac. La primera vez macOS pide permiso para el
+reconocimiento de voz. Si dice que no puede hacerlo sin conexión, activa Ajustes del Sistema >
+Teclado > Dictado con tu idioma y espera a que se descargue.
+Después, escribe en el buscador (sin importar mayúsculas ni tildes): ↩ salta a la siguiente frase
+encontrada. Un clic en una frase lleva el vídeo ahí; mientras se reproduce, la frase que suena
+queda marcada. La transcripción se guarda junto a las notas y es compatible con la de Windows.
 Exportar: XML para DaVinci Resolve / Premiere, .prisma.json (para otro Prisma) o CSV.
 Importar: XML de Final Cut Pro 7 o .prisma.json de otro Prisma, de Mac o de Windows.
 
@@ -69,7 +98,7 @@ nota; si no cambiaste el título propuesto («Nota 3»), solo se copia el coment
 Prisma no se conecta a internet: solo escribe en esa carpeta de tu Mac.
 
 SEGURIDAD Y PRIVACIDAD
-Prisma no se conecta a internet ni envía datos. Solo abre archivos locales que eliges tú; rechaza
+Prisma no se conecta a internet ni envía datos (la transcripción se hace dentro del Mac). Solo abre archivos locales que eliges tú; rechaza
 listas M3U/M3U8 y enlaces. El JSON para compartir no incluye rutas de tu Mac.
 El envío a Resolve usa el fuscript de tu Resolve con un script fijo incluido en Prisma.
 Tus notas están en ~/Library/Application Support/Prisma.
